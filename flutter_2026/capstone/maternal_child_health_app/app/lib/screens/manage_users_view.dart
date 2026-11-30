@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'register_screen.dart';
+
+import '../models/app_user.dart';
 import '../services/store.dart';
-import '../widgets/helpers.dart';
 
 class ManageUsersView extends StatefulWidget {
   const ManageUsersView({super.key});
@@ -11,55 +11,70 @@ class ManageUsersView extends StatefulWidget {
 }
 
 class _ManageUsersViewState extends State<ManageUsersView> {
-  String _filter = 'All';
+  bool _refreshing = false;
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    try {
+      await Store.syncFromBackend();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  String _roleLabel(UserRole role) {
+    switch (role) {
+      case UserRole.admin:
+        return 'Admin';
+      case UserRole.worker:
+        return 'Health Worker';
+      case UserRole.mother:
+        return 'Mother';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final list = Store.users.where((u) {
-      if (_filter == 'Mothers') return u.role == 'Mother';
-      if (_filter == 'Workers') return u.role == 'Health Worker';
-      return true;
-    }).toList();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final f in ['All', 'Mothers', 'Workers'])
-              ChoiceChip(
-                label: Text(f),
-                selected: _filter == f,
-                onSelected: (_) => setState(() => _filter = f),
-              ),
-          ],
-        ),
-        gap(),
-        for (final u in list)
-          Card(
-            child: ListTile(
-              leading: Icon(u.role == 'Mother'
-                  ? Icons.pregnant_woman
-                  : u.role == 'Admin'
-                      ? Icons.admin_panel_settings
-                      : Icons.medical_services),
-              title: Text(u.name),
-              subtitle: Text('${u.role} · ${u.email}'),
-              trailing: Switch(
-                value: u.active,
-                onChanged: (v) => setState(() => u.active = v),
-              ),
-            ),
+    final users = Store.users;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Manage System Users'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _refreshing ? null : _refresh,
           ),
-        gap(),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const RegisterScreen()))
-              .then((_) => setState(() {})),
-          icon: const Icon(Icons.add),
-          label: const Text('Add user'),
-        ),
-      ],
+        ],
+      ),
+      body: users.isEmpty
+          ? const Center(child: Text('No users found in backend.'))
+          : ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: users.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final u = users[index];
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      child: Text(
+                        u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                      ),
+                    ),
+                    title: Text(u.name),
+                    subtitle: Text(
+                      '${_roleLabel(u.role)} • ${u.phone}\n${u.email}',
+                    ),
+                    isThreeLine: true,
+                    trailing: Switch(
+                      value: u.active,
+                      onChanged: (v) => setState(() => u.active = v),
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

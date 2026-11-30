@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../models/app_user.dart';
-import '../models/visit.dart';
+import '../services/api_service.dart';
 import '../services/store.dart';
 import '../widgets/form_widgets.dart';
 import '../widgets/helpers.dart';
@@ -17,7 +16,7 @@ class _AncVisitScreenState extends State<AncVisitScreen> {
   final _bp = TextEditingController();
   final _weight = TextEditingController();
   final _notes = TextEditingController();
-  AppUser? _mother;
+  int? _motherId;
   DateTime? _date;
 
   bool get _highBp {
@@ -30,10 +29,24 @@ class _AncVisitScreenState extends State<AncVisitScreen> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    Store.visits.add(Visit(_mother!, _date!, _bp.text.trim(),
-        double.parse(_weight.text.trim()), _notes.text.trim()));
-    snack(context, 'Visit saved');
-    Navigator.pop(context);
+    if (_motherId == null || _date == null) {
+      snack(context, 'Select a mother and visit date');
+      return;
+    }
+    ApiService.post('/visits', {
+      'mother_id': _motherId,
+      'visit_date': _date!.toIso8601String().split('T').first,
+      'blood_pressure': _bp.text.trim(),
+      'weight': double.parse(_weight.text.trim()),
+      'notes': _notes.text.trim(),
+    }).then((_) async {
+      await Store.syncFromBackend();
+      if (!mounted) return;
+      snack(context, 'Visit saved');
+      Navigator.pop(context);
+    }).catchError((Object error) {
+      if (mounted) snack(context, 'Failed to save visit: $error');
+    });
   }
 
   @override
@@ -45,12 +58,19 @@ class _AncVisitScreenState extends State<AncVisitScreen> {
           key: _form,
           child: Column(
             children: [
-              dropdown<AppUser>(
+              dropdown<int>(
                 label: 'Select mother',
-                value: _mother,
-                items: Store.mothers,
-                text: (u) => u.name,
-                onChanged: (v) => setState(() => _mother = v),
+                initialValue: _motherId,
+                items: Store.mothers.map((m) => m['id'] as int).toList(),
+                text: (id) {
+                  final profile =
+                      Store.mothers.where((m) => m['id'] == id).firstOrNull;
+                  final userId = profile?['user_id'];
+                  final user =
+                      Store.users.where((u) => u.id == userId).firstOrNull;
+                  return user?.name ?? 'Mother #$id';
+                },
+                onChanged: (v) => setState(() => _motherId = v),
               ),
               gap(),
               DateField(label: 'Visit date', onPicked: (d) => _date = d),

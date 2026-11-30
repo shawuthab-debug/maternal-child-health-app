@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../models/app_user.dart';
 import '../services/store.dart';
-import '../widgets/form_widgets.dart';
-import '../widgets/helpers.dart';
+import '../widgets/user_validators.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -12,71 +12,212 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _email = TextEditingController();
-  final _phone = TextEditingController();
-  final _pass = TextEditingController();
-  String? _role = 'Mother';
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _villageCtrl = TextEditingController();
 
-  void _save() {
-    if (!_form.currentState!.validate()) return;
-    final email = _email.text.trim();
-    if (Store.users.any((u) => u.email == email)) {
-      snack(context, 'That email is already registered');
+  DateTime? _dob;
+  DateTime? _dueDate;
+  DateTime? _nextApptDate;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _passCtrl.dispose();
+    _villageCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate(
+    BuildContext context,
+    DateTime initial,
+    ValueChanged<DateTime> onSelected,
+  ) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1960),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null) {
+      setState(() => onSelected(picked));
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final staff = Store.current;
+    if (staff == null ||
+        (staff.role != UserRole.worker && staff.role != UserRole.admin)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Only a logged-in health worker can register a mother.'),
+        ),
+      );
       return;
     }
-    Store.users.add(AppUser(_name.text.trim(), email, _phone.text.trim(),
-        _pass.text, _role ?? 'Mother'));
-    snack(context, 'Account created');
-    Navigator.pop(context);
+
+    setState(() => _saving = true);
+    try {
+      final normalizedPhone = UserValidators.normalizePhone(_phoneCtrl.text);
+      final result = await Store.registerMotherByHealthWorker(
+        name: _nameCtrl.text.trim(),
+        phone: normalizedPhone,
+        initialPassword: _passCtrl.text,
+        village: _villageCtrl.text.trim(),
+        dob: _dob,
+        dueDate: _dueDate,
+        nextAppointmentDate: _nextApptDate,
+      );
+
+      final createdUser = result['user'] as AppUser;
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Mother registered (${createdUser.email}). Phone reminder scheduled.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Registration failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FormPage(
-      title: 'New account',
-      children: [
-        Form(
-          key: _form,
+    final previewEmail = AppUser.generateMotherEmail(
+      _nameCtrl.text,
+      UserValidators.normalizePhone(_phoneCtrl.text),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Register Mother (Health Worker)')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              field('Full name', _name),
-              gap(),
-              field('Email', _email, type: TextInputType.emailAddress),
-              gap(),
-              field('Phone', _phone, type: TextInputType.phone),
-              gap(),
               TextFormField(
-                controller: _pass,
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Mother Full Name',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+                validator: UserValidators.validateTwoFullNames,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Mother Phone Number (for SMS reminders)',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+                validator: UserValidators.validatePhone,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'System-generated email: $previewEmail',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.teal,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _villageCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Village / Address',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _passCtrl,
                 obscureText: true,
                 decoration: const InputDecoration(
-                    labelText: 'Password', border: OutlineInputBorder()),
+                  labelText: 'Initial Login Password',
+                  border: OutlineInputBorder(),
+                ),
                 validator: (v) =>
-                    (v == null || v.length < 4) ? 'Minimum 4 characters' : null,
+                    (v == null || v.length < 4) ? 'Min 4 characters' : null,
               ),
-              gap(),
-              dropdown<String>(
-                label: 'Role',
-                value: _role,
-                items: const ['Mother', 'Health Worker', 'Admin'],
-                text: (s) => s,
-                onChanged: (v) => setState(() => _role = v),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  _dob == null
+                      ? 'Date of Birth (Optional)'
+                      : 'DOB: ${_dob!.toIso8601String().split('T').first}',
+                ),
+                trailing: const Icon(Icons.calendar_today),
+                onTap: () => _pickDate(
+                  context,
+                  DateTime(1995, 1, 1),
+                  (d) => _dob = d,
+                ),
               ),
-              gap(20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                    onPressed: _save, child: const Text('Register')),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  _dueDate == null
+                      ? 'Expected Delivery Date (Optional)'
+                      : 'Due Date: ${_dueDate!.toIso8601String().split('T').first}',
+                ),
+                trailing: const Icon(Icons.event),
+                onTap: () => _pickDate(
+                  context,
+                  DateTime.now().add(const Duration(days: 90)),
+                  (d) => _dueDate = d,
+                ),
               ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Have an account? Log in'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  _nextApptDate == null
+                      ? 'Next Appointment Date (Sends Phone Reminder)'
+                      : 'Next Appointment: ${_nextApptDate!.toIso8601String().split('T').first}',
+                ),
+                trailing: const Icon(Icons.notifications_active_outlined),
+                onTap: () => _pickDate(
+                  context,
+                  DateTime.now().add(const Duration(days: 14)),
+                  (d) => _nextApptDate = d,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _saving ? null : _submit,
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Register Mother & Schedule SMS'),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

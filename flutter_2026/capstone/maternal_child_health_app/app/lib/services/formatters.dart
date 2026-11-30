@@ -15,8 +15,18 @@ String fmtTime(DateTime d) {
 
 int overdueCount() {
   final now = DateTime.now();
-  return Store.appointments
-          .where((a) => a.status == 'Pending' && a.when.isBefore(now))
-          .length +
-      Store.immunizations.where((i) => i.nextDue.isBefore(now)).length;
+  final overdueAppointments = Store.appointments.where((a) {
+    final status = a['status']?.toString();
+    final rawDate = a['appt_date']?.toString();
+    final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+    return status == 'Pending' && date != null && date.isBefore(now);
+  }).length;
+
+  final overdueImmunizations = Store.immunizations.where((i) {
+    final rawDate = i['next_due']?.toString();
+    final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+    return date != null && date.isBefore(now);
+  }).length;
+
+  return overdueAppointments + overdueImmunizations;
 }

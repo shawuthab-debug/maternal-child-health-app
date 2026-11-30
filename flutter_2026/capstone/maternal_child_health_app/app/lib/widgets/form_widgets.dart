@@ -27,13 +27,13 @@ Widget field(String label, TextEditingController c,
 
 Widget dropdown<T>({
   required String label,
-  required T? value,
+  required T? initialValue,
   required List<T> items,
   required String Function(T) text,
   required ValueChanged<T?> onChanged,
 }) {
   return DropdownButtonFormField<T>(
-    value: value,
+    initialValue: initialValue,
     isExpanded: true,
     decoration: InputDecoration(
       labelText: label,
