@@ -60,7 +60,7 @@ class StaffSeedSchema(BaseModel):
 INITIAL_STAFF = [
     StaffSeedSchema(
         name="Sarah Namukasa",
-        email="admin_sarah@mchclinic",
+        email="admin_sarah@mchclinic.com",
         phone="0700000000",
         role="admin",
         staff_id="ADM-001",
@@ -70,7 +70,7 @@ INITIAL_STAFF = [
     ),
     StaffSeedSchema(
         name="Grace Nabirye",
-        email="nurse_grace@mchclinic",
+        email="nurse_grace@mchclinic.com",
         phone="0701234567",
         role="health_worker",
         staff_id="HW-101",
@@ -80,7 +80,7 @@ INITIAL_STAFF = [
     ),
     StaffSeedSchema(
         name="Esther Nakato",
-        email="midwife_esther@mchclinic",
+        email="midwife_esther@mchclinic.com",
         phone="0702345678",
         role="health_worker",
         staff_id="HW-102",
@@ -90,7 +90,7 @@ INITIAL_STAFF = [
     ),
     StaffSeedSchema(
         name="Faith Babirye",
-        email="clinician_ruth@mchclinic",
+        email="clinician_faith@mchclinic.com",
         phone="0703123456",
         role="health_worker",
         staff_id="HW-103",

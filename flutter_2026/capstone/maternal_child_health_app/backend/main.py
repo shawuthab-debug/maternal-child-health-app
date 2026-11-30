@@ -19,7 +19,6 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 120
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
-
 ROLES = ("mother", "health_worker", "admin")
 
 
@@ -63,13 +62,12 @@ def validate_two_full_names(name: str) -> str:
 
 
 def validate_staff_email(email: str) -> str:
-    """Staff (Admin & Health Worker) emails must contain a special character and NO full stop."""
+    """Staff (Admin & Health Worker) emails must contain a special character before '@' and end with '.com'."""
     cleaned = email.strip().lower()
-    if "." in cleaned:
-        raise ValueError("Staff email must not contain any full stop ('.').")
     if cleaned.count("@") != 1:
         raise ValueError("Email must contain exactly one '@' symbol.")
-
+    if not cleaned.endswith(".com"):
+        raise ValueError("Staff email must end with '.com'.")
     local_part, domain_part = cleaned.split("@")
     if not local_part or not domain_part:
         raise ValueError("Email must have both a username before '@' and a domain after '@'.")
@@ -79,8 +77,11 @@ def validate_staff_email(email: str) -> str:
         )
     if not re.fullmatch(r"[a-z0-9_\-+!#$%&*]+", local_part):
         raise ValueError("Email username contains invalid characters.")
-    if not re.fullmatch(r"[a-z0-9\-]+", domain_part):
-        raise ValueError("Email domain must contain letters/numbers/hyphens only (no full stop).")
+    domain_name = domain_part[: -len(".com")]
+    if not domain_name or not re.fullmatch(r"[a-z0-9\-]+", domain_name):
+        raise ValueError(
+            "Email domain must contain letters/numbers/hyphens only before '.com' (e.g., '@mchclinic.com')."
+        )
     return cleaned
 
 
@@ -112,7 +113,9 @@ def validate_mother_dob(dob: date) -> date:
     if age < 14:
         raise ValueError("Mother must be at least 14 years old.")
     if age > 55:
-        raise ValueError("Mother's date of birth indicates an age over 55; please verify the year.")
+        raise ValueError(
+            "Mother's date of birth indicates an age over 55; please verify the year."
+        )
     return dob
 
 
@@ -125,7 +128,9 @@ def validate_mother_due_date(due_date: Optional[date]) -> Optional[date]:
     if due_date < earliest_allowed:
         raise ValueError("Expected due date cannot be more than 30 days in the past.")
     if due_date > latest_allowed:
-        raise ValueError("Expected due date cannot be more than 40 weeks (280 days) in the future.")
+        raise ValueError(
+            "Expected due date cannot be more than 40 weeks (280 days) in the future."
+        )
     return due_date
 
 
@@ -135,8 +140,6 @@ engine = create_engine(
 
 
 # ---------- USERS (MASTER ACCOUNT TABLE) ----------
-
-
 class UserBase(SQLModel):
     name: str = Field(unique=True, index=True)
     email: Optional[str] = Field(default=None, unique=True, index=True)
@@ -265,8 +268,6 @@ class MotherRegistrationCreate(SQLModel):
 
 
 # ---------- DOMAIN TABLES ----------
-
-
 class Mother(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", unique=True)
@@ -519,8 +520,6 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 # ---------- AUTH & ROLE GUARDS ----------
-
-
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     session: SessionDep,
@@ -607,8 +606,6 @@ def apply_partial_update(item, patch_model: SQLModel):
 
 
 # ---------- AUTHENTICATION ----------
-
-
 @app.get("/", tags=["Authentication"])
 def home():
     return {"message": "Maternal and Child Health API is running"}
@@ -623,7 +620,6 @@ def login(
     user = session.exec(
         select(User).where(func.lower(User.name) == name_input.lower())
     ).first()
-
     if user is None or not verify_password(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -635,7 +631,6 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact Admin.",
         )
-
     if user.role == "health_worker" and user.active_session_id is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -669,8 +664,6 @@ def read_me(current_user: CurrentUserDep):
 
 
 # ---------- ADMIN: MANAGE USER ACCOUNTS & VIEW REPORTS ----------
-
-
 @app.post(
     "/admin/health-workers",
     status_code=201,
@@ -689,7 +682,6 @@ def create_health_worker(
         email=data.email,
         staff_id=data.staff_id,
     )
-
     worker = User(
         name=data.name,
         email=data.email,
@@ -731,7 +723,6 @@ def update_user_by_admin(
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == admin.id and data.is_active is False:
         raise HTTPException(status_code=400, detail="Admin cannot deactivate own account")
-
     ensure_unique_person(
         session=session,
         name=data.name or user.name,
@@ -739,7 +730,6 @@ def update_user_by_admin(
         email=data.email if data.email is not None else user.email,
         exclude_user_id=user.id,
     )
-
     apply_partial_update(user, data)
     session.add(user)
     session.commit()
@@ -803,8 +793,6 @@ def view_summarized_reports(admin: AdminDep, session: SessionDep):
 
 
 # ---------- MOTHERS ----------
-
-
 @app.post("/health-worker/register-mother", status_code=201, tags=["Mothers"])
 def register_mother_and_account(
     data: MotherRegistrationCreate,
@@ -815,7 +803,6 @@ def register_mother_and_account(
         data.email
         or f"{data.name.lower().replace(' ', '.')}.{data.phone[-4:]}@gmail.com"
     )
-
     ensure_unique_person(
         session=session,
         name=data.name,
@@ -870,9 +857,13 @@ def get_mother(mother_id: int, current_user: CurrentUserDep, session: SessionDep
     if not mother:
         raise HTTPException(status_code=404, detail="Mother not found")
     if current_user.role == "mother" and mother.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Cannot view another mother's record")
+        raise HTTPException(
+            status_code=403, detail="Cannot view another mother's record"
+        )
     if current_user.role == "admin":
-        raise HTTPException(status_code=403, detail="Admin cannot view clinical records")
+        raise HTTPException(
+            status_code=403, detail="Admin cannot view clinical records"
+        )
     return build_mother_read(session, mother)
 
 
@@ -903,8 +894,6 @@ def delete_mother(mother_id: int, worker: HealthWorkerDep, session: SessionDep):
 
 
 # ---------- CHILDREN ----------
-
-
 @app.post("/children", status_code=201, response_model=Child, tags=["Children"])
 def create_child(data: ChildCreate, worker: HealthWorkerDep, session: SessionDep):
     if not session.get(Mother, data.mother_id):
@@ -946,7 +935,9 @@ def get_child(child_id: int, current_user: CurrentUserDep, session: SessionDep):
     if current_user.role == "mother":
         mother = get_mother_profile_for_user(session, current_user.id)
         if child.mother_id != mother.id:
-            raise HTTPException(status_code=403, detail="Cannot view another family's child")
+            raise HTTPException(
+                status_code=403, detail="Cannot view another family's child"
+            )
         return child
     if current_user.role == "health_worker":
         return child
@@ -980,8 +971,6 @@ def delete_child(child_id: int, worker: HealthWorkerDep, session: SessionDep):
 
 
 # ---------- VISITS & GROWTH CHARTS ----------
-
-
 @app.post("/visits", status_code=201, response_model=Visit, tags=["Visits & Growth"])
 def record_visit_or_growth(
     data: VisitCreate, worker: HealthWorkerDep, session: SessionDep
@@ -1051,8 +1040,6 @@ def delete_visit(visit_id: int, worker: HealthWorkerDep, session: SessionDep):
 
 
 # ---------- VACCINATIONS & IMMUNIZATION SCHEDULE ----------
-
-
 @app.post(
     "/vaccinations",
     status_code=201,
@@ -1142,8 +1129,6 @@ def delete_vaccination(
 
 
 # ---------- APPOINTMENTS & SMS REMINDERS ----------
-
-
 @app.post(
     "/appointments",
     status_code=201,
@@ -1156,7 +1141,6 @@ def book_appointment(
     mother = session.get(Mother, data.mother_id)
     if not mother:
         raise HTTPException(status_code=404, detail="Mother not found")
-
     appt = Appointment(
         mother_id=data.mother_id,
         appt_date=data.appt_date,
@@ -1315,8 +1299,6 @@ def delete_reminder(
 
 
 # ---------- HEALTH WORKER: OVERDUE LIST ----------
-
-
 @app.get("/health-worker/overdue", tags=["Health Worker Alerts"])
 def view_overdue_list(worker: HealthWorkerDep, session: SessionDep):
     today = date.today()
