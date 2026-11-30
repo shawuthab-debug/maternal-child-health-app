@@ -1,24 +1,11 @@
 import 'package:flutter/material.dart';
-import '../models/app_user.dart';
-import 'admin_home.dart';
-import 'forgot_password_screen.dart';
-import 'health_worker_home.dart';
-import 'mother_home.dart';
-import 'register_screen.dart';
-import '../services/store.dart';
-import '../widgets/form_widgets.dart';
-import '../widgets/helpers.dart';
 
-Widget homeFor(AppUser u) {
-  switch (u.role) {
-    case 'Admin':
-      return const AdminHome();
-    case 'Health Worker':
-      return const HealthWorkerHome();
-    default:
-      return const MotherHome();
-  }
-}
+import '../models/app_user.dart';
+import '../services/api_service.dart';
+import '../services/store.dart';
+import 'admin_home.dart';
+import 'health_worker_home.dart' as health_worker;
+import 'mother_home.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -28,101 +15,161 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _form = GlobalKey<FormState>();
-  final _id = TextEditingController();
-  final _pass = TextEditingController();
-  bool _hide = true;
+  final _formKey = GlobalKey<FormState>();
+  final _idCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _loading = false;
+  bool _obscure = true;
 
   @override
   void dispose() {
-    _id.dispose();
-    _pass.dispose();
+    _idCtrl.dispose();
+    _passCtrl.dispose();
     super.dispose();
   }
 
-  void _login() {
-    if (!_form.currentState!.validate()) return;
-    final id = _id.text.trim();
-    final matches = Store.users.where(
-        (u) => (u.email == id || u.phone == id) && u.password == _pass.text);
-    if (matches.isEmpty) {
-      snack(context, 'Wrong email/phone or password');
-      return;
+  Future<void> _login() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+
+    try {
+      final identifier = _idCtrl.text.trim().toLowerCase();
+      final rawUsers = await ApiService.get('/users') as List<dynamic>;
+      final users = rawUsers
+          .map((e) => AppUser.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+
+      final matched = users.where(
+        (u) =>
+            u.email.toLowerCase() == identifier ||
+            u.phone.trim() == _idCtrl.text.trim(),
+      );
+
+      if (matched.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Account not found')),
+        );
+        return;
+      }
+
+      final user = matched.first;
+      if (!user.active) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This account is deactivated')),
+        );
+        return;
+      }
+
+      Store.current = user;
+      await Store.syncFromBackend();
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) {
+            switch (user.role) {
+              case UserRole.admin:
+                return const AdminHome();
+              case UserRole.worker:
+                return const health_worker.HealthWorkerHome();
+              case UserRole.mother:
+                return const MotherHome();
+            }
+          },
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Login failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-    final u = matches.first;
-    if (!u.active) {
-      snack(context, 'This account is inactive');
-      return;
-    }
-    Store.current = u;
-    Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => homeFor(u)));
   }
 
   @override
   Widget build(BuildContext context) {
-    return FormPage(
-      title: 'Login',
-      children: [
-        Form(
-          key: _form,
-          child: Column(
-            children: [
-              const CircleAvatar(
-                radius: 45,
-                child: Text('MCH',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              ),
-              gap(12),
-              const Text('Maternal & Child Health Platform',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const Text('Sign in to continue'),
-              gap(24),
-              field('Email / Phone number', _id),
-              gap(16),
-              TextFormField(
-                controller: _pass,
-                obscureText: _hide,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                        _hide ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _hide = !_hide),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sign In')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Maternal & Child Health',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _idCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone Number or .com Email',
+                          prefixIcon: Icon(Icons.person_outline),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Enter phone or email'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _passCtrl,
+                        obscureText: _obscure,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Enter password'
+                            : null,
+                      ),
+                      const SizedBox(height: 18),
+                      ElevatedButton(
+                        onPressed: _loading ? null : _login,
+                        child: _loading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Login'),
+                      ),
+                    ],
                   ),
                 ),
-                validator: (v) =>
-                   (v == null || v.isEmpty)
-    ? 'Password is required'
-    : (v.length < 6 || v.length > 8)
-        ? 'Password must be 6 to 8 characters'
-        : null,
               ),
-              gap(20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                    onPressed: _login, child: const Text('Log in')),
-              ),
-              TextButton(
-                onPressed: () => go(context, const ForgotPasswordScreen()),
-                child: const Text('Forgot password?'),
-              ),
-              TextButton(
-                onPressed: () => go(context, const RegisterScreen()),
-                child: const Text('Create new account'),
-              ),
-              gap(8),
-              const Text(
-                'Demo logins (password Pass#1):\nmother@mch.com  |  worker@mch.com  |  admin@mch.com',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Color.fromARGB(255, 60, 7, 152)),
-              ),
-            ],
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

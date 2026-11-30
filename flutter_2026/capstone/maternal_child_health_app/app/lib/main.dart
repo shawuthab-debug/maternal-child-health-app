@@ -4,6 +4,7 @@ import 'services/seed_data.dart';
 import 'widgets/app_background.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   seedDemoData();
   runApp(const MaternalHealthApp());
 }
@@ -22,11 +23,12 @@ class MaternalHealthApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.transparent,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.teal,
-          foregroundColor: const Color.fromARGB(255, 2, 3, 22),
+          foregroundColor: Colors.white,
         ),
       ),
-      builder: (context, child) =>
-          AppBackground(child: child ?? const SizedBox()),
+      builder: (context, child) {
+        return AppBackground(child: child ?? const SizedBox.shrink());
+      },
       home: const WelcomeScreen(),
     );
   }

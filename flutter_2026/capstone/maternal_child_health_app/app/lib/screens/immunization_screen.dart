@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import '../models/child.dart';
-import '../models/immunization.dart';
 import '../services/formatters.dart';
 import '../services/store.dart';
 import '../widgets/form_widgets.dart';
@@ -17,7 +15,7 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
   final _form = GlobalKey<FormState>();
   final _dose = TextEditingController();
   final _batch = TextEditingController();
-  Child? _child;
+  int? _childId;
   String? _vaccine;
   DateTime? _given;
 
@@ -25,8 +23,18 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    Store.immunizations.add(Immunization(_child!, _vaccine!, _dose.text.trim(),
-        _batch.text.trim(), _given!, _nextDue!));
+    if (_childId == null || _vaccine == null || _given == null) {
+      snack(context, 'Select a child, vaccine, and date');
+      return;
+    }
+    Store.immunizations.add({
+      'child_id': _childId,
+      'vaccine': _vaccine,
+      'dose': _dose.text.trim(),
+      'batch': _batch.text.trim(),
+      'given': _given!.toIso8601String().split('T').first,
+      'next_due': _nextDue!.toIso8601String().split('T').first,
+    });
     snack(context, 'Immunization saved');
     Navigator.pop(context);
   }
@@ -40,17 +48,20 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
           key: _form,
           child: Column(
             children: [
-              dropdown<Child>(
+              dropdown<int>(
                 label: 'Select child',
-                value: _child,
-                items: Store.children,
-                text: (c) => c.name,
-                onChanged: (v) => setState(() => _child = v),
+                initialValue: _childId,
+                items: Store.children.map((c) => c['id'] as int).toList(),
+                text: (id) => Store.children
+                    .where((c) => c['id'] == id)
+                    .map((c) => c['name']?.toString() ?? 'Child #$id')
+                    .firstOrNull ?? 'Child #$id',
+                onChanged: (v) => setState(() => _childId = v),
               ),
               gap(),
               dropdown<String>(
                 label: 'Vaccine name',
-                value: _vaccine,
+                initialValue: _vaccine,
                 items: const [
                   'BCG', 'OPV', 'Pentavalent', 'PCV', 'Rotavirus', 'Measles'
                 ],
