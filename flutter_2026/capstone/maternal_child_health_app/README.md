@@ -21,5 +21,5 @@ In charge of creating database,APIs and be sure that the instructions run.
     AYUGI FAITH 241-22302-7231  (FLUTTER LEAD)
 Responsible for making screens, navigation and forms of the app using flutter.dart language.
 
-    NAJJINGO FAIZAH 241-22301-7021  (ANALYST AND INTERGRATION LEAD)
+    NAJJINGO FAIZAH 241-22302-7021  (ANALYST AND INTERGRATION LEAD)
 In charge of the system analysis,ERD,APIs docs,testing and README of the App.

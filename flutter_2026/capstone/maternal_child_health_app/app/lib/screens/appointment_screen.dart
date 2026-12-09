@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_user.dart';
-import '../models/appointment.dart';
+import '../services/api_service.dart';
 import '../services/formatters.dart';
 import '../services/store.dart';
 import '../widgets/form_widgets.dart';
@@ -15,7 +15,7 @@ class AppointmentScreen extends StatefulWidget {
 }
 
 class _AppointmentScreenState extends State<AppointmentScreen> {
-  AppUser? _mother;
+  int? _motherId;
   DateTime? _when;
 
   bool get _isMother => widget.fixedMother != null;
@@ -23,7 +23,12 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   @override
   void initState() {
     super.initState();
-    _mother = widget.fixedMother;
+    if (widget.fixedMother?.id != null) {
+      final profile = Store.mothers
+          .where((m) => m['user_id'] == widget.fixedMother!.id)
+          .firstOrNull;
+      _motherId = profile?['id'] as int?;
+    }
   }
 
   Future<void> _pickWhen() async {
@@ -41,26 +46,40 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   }
 
   String get _sms {
-    if (_mother == null || _when == null) {
+    if (_motherId == null || _when == null) {
       return 'Choose a mother and a date/time to preview the SMS.';
     }
-    final first = _mother!.name.split(' ').first;
+    final profile = Store.mothers.where((m) => m['id'] == _motherId).firstOrNull;
+    final userId = profile?['user_id'];
+    final mother = Store.users.where((u) => u.id == userId).firstOrNull;
+    final first = (mother?.name ?? widget.fixedMother?.name ?? 'Mother').split(' ').first;
     return 'Dear $first, your appointment is set for ${_when!.day} ${kMonths[_when!.month - 1]}, ${fmtTime(_when!)}.';
   }
 
-  void _save() {
-    if (_mother == null || _when == null) {
+  Future<void> _save() async {
+    if (_motherId == null || _when == null) {
       snack(context, 'Select a mother and a date/time');
       return;
     }
-    Store.appointments.add(Appointment(_mother!, _when!, 'Pending'));
-    if (_isMother) {
-      snack(context, 'Appointment requested (Pending)');
-    } else {
-      Store.smsSent++;
-      snack(context, 'Appointment saved and SMS sent (demo)');
+    try {
+      await ApiService.post('/appointments', {
+        'mother_id': _motherId,
+        'appt_date': _when!.toIso8601String().split('T').first,
+        'type': 'Antenatal',
+        'status': 'Pending',
+      });
+      await Store.syncFromBackend();
+      if (!mounted) return;
+      if (_isMother) {
+        snack(context, 'Appointment requested (Pending)');
+      } else {
+        Store.smsSent++;
+        snack(context, 'Appointment saved and SMS sent (demo)');
+      }
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) snack(context, 'Failed to save appointment: $error');
     }
-    Navigator.pop(context);
   }
 
   @override
@@ -74,12 +93,17 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
                     labelText: 'Mother', border: OutlineInputBorder()),
                 child: Text(widget.fixedMother!.name),
               )
-            : dropdown<AppUser>(
+            : dropdown<int>(
                 label: 'Select mother',
-                value: _mother,
-                items: Store.mothers,
-                text: (u) => u.name,
-                onChanged: (v) => setState(() => _mother = v),
+                initialValue: _motherId,
+                items: Store.mothers.map((m) => m['id'] as int).toList(),
+                text: (id) {
+                  final profile = Store.mothers.where((m) => m['id'] == id).firstOrNull;
+                  final userId = profile?['user_id'];
+                  final user = Store.users.where((u) => u.id == userId).firstOrNull;
+                  return user?.name ?? 'Mother #$id';
+                },
+                onChanged: (v) => setState(() => _motherId = v),
               ),
         gap(),
         InkWell(

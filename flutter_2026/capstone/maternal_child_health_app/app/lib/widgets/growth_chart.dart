@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../models/child.dart';
 import '../services/store.dart';
 
 class LinePainter extends CustomPainter {
@@ -48,9 +47,9 @@ class LinePainter extends CustomPainter {
   bool shouldRepaint(covariant LinePainter old) => true;
 }
 
-Widget growthChart(Child? child) {
-  final recs = Store.growth.where((g) => g.child == child).toList()
-    ..sort((a, b) => a.date.compareTo(b.date));
+Widget growthChart(int? childId) {
+  final recs = Store.growth.where((g) => g['child_id'] == childId).toList()
+    ..sort((a, b) => (a['date'] ?? '').compareTo(b['date'] ?? ''));
   return Container(
     height: 170,
     width: double.infinity,
@@ -62,7 +61,10 @@ Widget growthChart(Child? child) {
     child: recs.isEmpty
         ? const Center(child: Text('No growth records yet'))
         : CustomPaint(
-            painter: LinePainter(recs.map((r) => r.weight).toList(), Colors.teal),
+            painter: LinePainter(
+              recs.map((r) => (r['weight'] as num).toDouble()).toList(),
+              Colors.teal,
+            ),
             size: Size.infinite,
           ),
   );

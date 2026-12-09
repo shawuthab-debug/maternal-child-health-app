@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import '../models/child.dart';
-import '../models/growth_record.dart';
 import '../services/store.dart';
 import '../widgets/form_widgets.dart';
 import '../widgets/growth_chart.dart';
@@ -17,13 +15,21 @@ class _GrowthRecordScreenState extends State<GrowthRecordScreen> {
   final _form = GlobalKey<FormState>();
   final _weight = TextEditingController();
   final _height = TextEditingController();
-  Child? _child;
+  int? _childId;
   DateTime? _date;
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    Store.growth.add(GrowthRecord(_child!, _date!,
-        double.parse(_weight.text.trim()), double.parse(_height.text.trim())));
+    if (_childId == null || _date == null) {
+      snack(context, 'Select a child and date');
+      return;
+    }
+    Store.growth.add({
+      'child_id': _childId,
+      'date': _date!.toIso8601String().split('T').first,
+      'weight': double.parse(_weight.text.trim()),
+      'height': double.parse(_height.text.trim()),
+    });
     _weight.clear();
     _height.clear();
     setState(() {});
@@ -39,12 +45,15 @@ class _GrowthRecordScreenState extends State<GrowthRecordScreen> {
           key: _form,
           child: Column(
             children: [
-              dropdown<Child>(
+              dropdown<int>(
                 label: 'Select child',
-                value: _child,
-                items: Store.children,
-                text: (c) => c.name,
-                onChanged: (v) => setState(() => _child = v),
+                initialValue: _childId,
+                items: Store.children.map((c) => c['id'] as int).toList(),
+                text: (id) => Store.children
+                    .where((c) => c['id'] == id)
+                    .map((c) => c['name']?.toString() ?? 'Child #$id')
+                    .firstOrNull ?? 'Child #$id',
+                onChanged: (v) => setState(() => _childId = v),
               ),
               gap(),
               DateField(label: 'Date measured', onPicked: (d) => _date = d),
@@ -66,9 +75,9 @@ class _GrowthRecordScreenState extends State<GrowthRecordScreen> {
                 child: Text('Weight over time (kg)'),
               ),
               gap(6),
-              growthChart(_child),
+              growthChart(_childId),
               gap(),
-              OutlinedButton(
+              ElevatedButton(
                 onPressed: () => showDialog(
                   context: context,
                   builder: (ctx) => AlertDialog(
