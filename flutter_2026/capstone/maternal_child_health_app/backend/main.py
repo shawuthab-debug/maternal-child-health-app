@@ -8,6 +8,7 @@ import bcrypt
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import field_validator
 from sqlalchemy import func
 from sqlmodel import Field, Session, SQLModel, create_engine, select
@@ -508,6 +509,15 @@ tags_metadata = [
 app = FastAPI(
     title="Maternal and Child Health API",
     openapi_tags=tags_metadata,
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
