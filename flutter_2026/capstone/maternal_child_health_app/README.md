@@ -47,13 +47,8 @@ The **Integrated Maternal and Child Health Monitoring System** bridges clinic st
 - **Mobile Frontend:** Flutter (Dart)
 - **Backend API:** FastAPI (Python), SQLModel / SQLAlchemy, JWT Authentication (`PyJWT` + `bcrypt`)
 - **Database:** SQLite (`maternal.db`) / Relational Schema (`users`, `mothers`, `children`, `visits`, `vaccinations`, `appointments`, `reminders`)
-- **UI/UX Prototyping:** Adobe XD
-
----
 
 ## Screenshots
-
-> *Ensure your exported screen images are saved inside the `screenshots/` folder and match the filenames below.*
 
 ### 1. Onboarding & Role-Based Sign-In
 | Get Started | Sign-In Screen |
