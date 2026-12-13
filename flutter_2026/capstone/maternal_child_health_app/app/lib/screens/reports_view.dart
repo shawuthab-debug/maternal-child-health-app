@@ -7,6 +7,9 @@ class ReportsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final summary = Store.adminSummary;
+    final appointments = summary['appointments'] as Map<String, dynamic>? ?? {};
+    final vaccinations = summary['vaccinations'] as Map<String, dynamic>? ?? {};
     return Scaffold(
       appBar: AppBar(title: const Text('Clinic Summary Reports')),
       body: ListView(
@@ -15,31 +18,45 @@ class ReportsView extends StatelessWidget {
           Card(
             child: ListTile(
               title: const Text('Total Mothers'),
-              trailing: Text('${Store.mothers.length}'),
+              trailing: Text(
+                '${summary['total_mothers'] ?? Store.mothers.length}',
+              ),
             ),
           ),
           Card(
             child: ListTile(
               title: const Text('Total Children'),
-              trailing: Text('${Store.children.length}'),
+              trailing: Text(
+                '${summary['total_children'] ?? Store.children.length}',
+              ),
             ),
           ),
           Card(
             child: ListTile(
               title: const Text('Total Visits'),
-              trailing: Text('${Store.visits.length}'),
+              trailing: Text(
+                '${summary['total_antenatal_and_growth_visits'] ?? Store.visits.length}',
+              ),
             ),
           ),
           Card(
             child: ListTile(
               title: const Text('Total Appointments'),
-              trailing: Text('${Store.appointments.length}'),
+              trailing: Text(
+                '${appointments['total'] ?? Store.appointments.length}',
+              ),
             ),
           ),
           Card(
             child: ListTile(
-              title: const Text('Total Phone Reminders'),
-              trailing: Text('${Store.reminders.length}'),
+              title: const Text('Total Health Workers'),
+              trailing: Text('${summary['total_health_workers'] ?? 0}'),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              title: const Text('Total Vaccinations'),
+              trailing: Text('${vaccinations['total'] ?? 0}'),
             ),
           ),
         ],

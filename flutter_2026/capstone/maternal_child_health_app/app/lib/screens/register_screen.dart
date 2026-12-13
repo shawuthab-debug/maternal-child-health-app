@@ -52,12 +52,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final staff = Store.current;
-    if (staff == null ||
-        (staff.role != UserRole.worker && staff.role != UserRole.admin)) {
+    if (staff == null || staff.role != UserRole.worker) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Only a logged-in health worker can register a mother.'),
+          content:
+              Text('Only a logged-in health worker can register a mother.'),
         ),
+      );
+      return;
+    }
+    if (_dob == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Select the mother's date of birth.")),
       );
       return;
     }
@@ -70,7 +76,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         phone: normalizedPhone,
         initialPassword: _passCtrl.text,
         village: _villageCtrl.text.trim(),
-        dob: _dob,
+        dob: _dob!,
         dueDate: _dueDate,
         nextAppointmentDate: _nextApptDate,
       );
@@ -165,7 +171,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   _dob == null
-                      ? 'Date of Birth (Optional)'
+                      ? 'Date of Birth (Required)'
                       : 'DOB: ${_dob!.toIso8601String().split('T').first}',
                 ),
                 trailing: const Icon(Icons.calendar_today),

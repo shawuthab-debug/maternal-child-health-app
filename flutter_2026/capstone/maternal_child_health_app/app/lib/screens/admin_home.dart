@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'appointment_screen.dart';
 import 'manage_users_view.dart';
 import 'reports_view.dart';
 import '../services/store.dart';
@@ -17,6 +16,7 @@ class _AdminHomeState extends State<AdminHome> {
   int _tab = 0;
 
   Widget _homeTab() {
+    final summary = Store.adminSummary;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -26,22 +26,25 @@ class _AdminHomeState extends State<AdminHome> {
                 child: statCard('Users', '${Store.users.length}',
                     onTap: () => setState(() => _tab = 1))),
             Expanded(
-                child: statCard('Children', '${Store.children.length}')),
+              child: statCard(
+                'Children',
+                '${summary['total_children'] ?? Store.children.length}',
+              ),
+            ),
           ],
         ),
         Row(
           children: [
-            Expanded(child: statCard('Visits', '${Store.visits.length}')),
+            Expanded(
+              child: statCard(
+                'Visits',
+                '${summary['total_antenatal_and_growth_visits'] ?? Store.visits.length}',
+              ),
+            ),
             Expanded(
                 child: statCard('SMS sent', '${Store.smsSent}',
                     onTap: () => setState(() => _tab = 2))),
           ],
-        ),
-        gap(16),
-        FilledButton.icon(
-          onPressed: () => go(context, const AppointmentScreen()),
-          icon: const Icon(Icons.event),
-          label: const Text('Book appointment'),
         ),
       ],
     );
@@ -55,8 +58,7 @@ class _AdminHomeState extends State<AdminHome> {
         title: Text(['Admin', 'Manage users', 'Reports'][_tab]),
         actions: [
           IconButton(
-              onPressed: () => logout(context),
-              icon: const Icon(Icons.logout)),
+              onPressed: () => logout(context), icon: const Icon(Icons.logout)),
         ],
       ),
       body: tabs[_tab],
