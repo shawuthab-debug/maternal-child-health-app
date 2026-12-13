@@ -40,13 +40,25 @@ class Store {
       adminSummary = Map<String, dynamic>.from(
         await ApiService.get('/admin/reports/summary') as Map<String, dynamic>,
       );
-      return;
+    } else {
+      adminSummary = {};
     }
-    adminSummary = {};
 
     final rawMothers = await ApiService.get('/mothers') as List<dynamic>;
     final allMothers =
         rawMothers.map((e) => Map<String, dynamic>.from(e)).toList();
+    if (loggedIn.role != UserRole.admin) {
+      users
+        ..clear()
+        ..addAll(allMothers.map((mother) => AppUser(
+              id: mother['user_id'] as int?,
+              name: mother['name']?.toString() ?? '',
+              email: mother['email']?.toString() ?? '',
+              phone: mother['phone']?.toString() ?? '',
+              role: UserRole.mother,
+              active: mother['is_active'] as bool? ?? true,
+            )));
+    }
 
     final rawChildren = await ApiService.get('/children') as List<dynamic>;
     final allChildren =
@@ -138,6 +150,9 @@ class Store {
     required DateTime dob,
     DateTime? dueDate,
     DateTime? nextAppointmentDate,
+    String? fatherName,
+    String? fatherPhone,
+    String? fatherOccupation,
   }) async {
     final staff = current;
     if (staff == null || staff.role != UserRole.worker) {
@@ -150,6 +165,12 @@ class Store {
       'password': initialPassword,
       'dob': dob.toIso8601String().split('T').first,
       'village': village.trim(),
+      if (fatherName != null && fatherName.trim().isNotEmpty)
+        'father_name': fatherName.trim(),
+      if (fatherPhone != null && fatherPhone.trim().isNotEmpty)
+        'father_phone': fatherPhone.trim(),
+      if (fatherOccupation != null && fatherOccupation.trim().isNotEmpty)
+        'father_occupation': fatherOccupation.trim(),
       if (dueDate != null)
         'due_date': dueDate.toIso8601String().split('T').first,
     }) as Map<String, dynamic>;

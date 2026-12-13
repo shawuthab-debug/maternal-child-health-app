@@ -3,9 +3,9 @@ import 'screens/welcome_screen.dart';
 import 'services/seed_data.dart';
 import 'widgets/app_background.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  seedDemoData();
+  await seedDemoData();
   runApp(const MaternalHealthApp());
 }
 
@@ -18,11 +18,11 @@ class MaternalHealthApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Maternal and Child Health',
       theme: ThemeData(
-        colorSchemeSeed: Colors.teal,
+        colorSchemeSeed: const Color(0xFF397354),
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.transparent,
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.teal,
+          backgroundColor: Color(0xFF397354),
           foregroundColor: Colors.white,
         ),
       ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/formatters.dart';
+import 'helpers.dart' show logout;
 
 Widget field(String label, TextEditingController c,
     {bool required = true,
@@ -93,7 +94,16 @@ class FormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: () => logout(context),
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
