@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/form_widgets.dart';
 import '../widgets/helpers.dart';
+import '../widgets/mch_logo.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -30,12 +32,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           key: _form,
           child: Column(
             children: [
-              const CircleAvatar(
-                radius: 45,
-                child: Text('MCH',
-                    style:
-                        TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              ),
+              const MchLogo(size: 90),
               gap(16),
               const Text('Reset your password',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

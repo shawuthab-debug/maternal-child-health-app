@@ -11,9 +11,8 @@ class ChildDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final vacs = Store.immunizations
-        .where((i) => i['child_id'] == child.id)
-        .toList();
+    final vacs =
+        Store.immunizations.where((i) => i['child_id'] == child.id).toList();
     return Scaffold(
       appBar: AppBar(title: Text(child.name)),
       body: ListView(
@@ -30,7 +29,7 @@ class ChildDetailScreen extends StatelessWidget {
           const Text('Growth chart (weight)',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           gap(8),
-          growthChart(child.id),
+          growthChart(context, child.id),
           gap(),
           const Text('Vaccine schedule',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -40,8 +39,8 @@ class ChildDetailScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.vaccines),
                 title: Text('${v['vaccine']} (dose ${v['dose']})'),
-                subtitle: Text(
-                    'Given ${v['given']} · Next due ${v['next_due']}'),
+                subtitle:
+                    Text('Given ${v['given']} · Next due ${v['next_due']}'),
               ),
             ),
         ],

@@ -9,45 +9,65 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width =
-            constraints.maxWidth < 680 ? constraints.maxWidth * 0.9 : 620.0;
-        final height =
-            (constraints.maxHeight * 0.42).clamp(240.0, 360.0).toDouble();
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        final photoWidth = (width * 0.39).clamp(170.0, 430.0).toDouble();
+        final photoHeight = (height * 0.32).clamp(150.0, 290.0).toDouble();
 
-        return ColoredBox(
-          color: const Color(0xFFF4F9F6),
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Color(0xFFFFF0F6),
+                Color(0xFFFFF8FC),
+                Color(0xFFF0F6FF),
+              ],
+              stops: [0, 0.52, 1],
+            ),
+          ),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
               Positioned(
-                left: (constraints.maxWidth - width) / 2,
-                top: (constraints.maxHeight - height) / 2,
-                width: width,
-                height: height,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: const Color(0xFF00796B).withValues(alpha: 0.3),
-                        width: 3,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              const Color(0xFF164C40).withValues(alpha: 0.16),
-                          blurRadius: 28,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(27),
-                      child: Image.asset(
-                        'assets/images/newborn-family.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
+                left: -photoWidth * 0.12,
+                top: height * 0.08,
+                width: photoWidth,
+                height: photoHeight,
+                child: const _BackgroundPhoto(
+                  asset: 'assets/images/maternity-care.png',
+                  accentColor: Color(0xFFC2185B),
+                ),
+              ),
+              Positioned(
+                right: -photoWidth * 0.1,
+                top: height * 0.06,
+                width: photoWidth,
+                height: photoHeight,
+                child: const _BackgroundPhoto(
+                  asset: 'assets/images/care-team.png',
+                  accentColor: Color(0xFF1976D2),
+                ),
+              ),
+              Positioned(
+                left: -photoWidth * 0.08,
+                bottom: height * 0.04,
+                width: photoWidth,
+                height: photoHeight,
+                child: const _BackgroundPhoto(
+                  asset: 'assets/images/newborn-family.png',
+                  accentColor: Color(0xFFC2185B),
+                ),
+              ),
+              Positioned(
+                right: -photoWidth * 0.1,
+                bottom: height * 0.06,
+                width: photoWidth,
+                height: photoHeight,
+                child: const _BackgroundPhoto(
+                  asset: 'assets/images/newborn-baby.png',
+                  accentColor: Color(0xFF1976D2),
                 ),
               ),
               child,
@@ -55,6 +75,45 @@ class AppBackground extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _BackgroundPhoto extends StatelessWidget {
+  final String asset;
+  final Color accentColor;
+
+  const _BackgroundPhoto({
+    required this.asset,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Opacity(
+        opacity: 0.48,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(34),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.35),
+              width: 2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accentColor.withValues(alpha: 0.13),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: Image.asset(asset, fit: BoxFit.cover),
+          ),
+        ),
+      ),
     );
   }
 }

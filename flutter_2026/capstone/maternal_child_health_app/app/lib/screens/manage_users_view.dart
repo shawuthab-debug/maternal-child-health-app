@@ -6,8 +6,15 @@ import '../services/store.dart';
 
 class ManageUsersView extends StatefulWidget {
   final Future<void> Function() onChanged;
+  final ApiService apiService;
+  final String accessToken;
 
-  const ManageUsersView({super.key, required this.onChanged});
+  const ManageUsersView({
+    super.key,
+    required this.onChanged,
+    required this.apiService,
+    required this.accessToken,
+  });
 
   @override
   State<ManageUsersView> createState() => _ManageUsersViewState();
@@ -98,24 +105,44 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _workerField(controllers[0], 'Full name'),
-                    _workerField(controllers[1], 'Work email'),
+                    _workerField(
+                      controllers[0],
+                      'Full name',
+                      helperText: 'Enter first and last names using letters.',
+                    ),
+                    _workerField(
+                      controllers[1],
+                      'Work email',
+                      helperText:
+                          'Enter a valid address, e.g. nurse@clinic.org.',
+                    ),
                     _workerField(
                       controllers[2],
                       'Phone (07XXXXXXXX)',
                       keyboardType: TextInputType.phone,
+                      helperText: 'Enter 10 digits starting with 07.',
                     ),
-                    _workerField(controllers[3], 'Staff ID'),
-                    _workerField(controllers[4], 'Facility / clinic'),
+                    _workerField(
+                      controllers[3],
+                      'Staff ID',
+                      helperText: 'Must be at least 3 characters and unique.',
+                    ),
+                    _workerField(
+                      controllers[4],
+                      'Facility / clinic',
+                      helperText: 'Enter at least 2 characters.',
+                    ),
                     _workerField(
                       controllers[5],
                       'Responsibilities',
                       maxLines: 2,
+                      helperText: 'Enter at least 5 characters.',
                     ),
                     _workerField(
                       controllers[6],
                       'Initial password',
                       obscureText: true,
+                      helperText: 'Use 4 to 64 characters.',
                     ),
                     if (errorMessage != null)
                       Align(
@@ -148,15 +175,16 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                         errorMessage = null;
                       });
                       try {
-                        await ApiService.post('/admin/health-workers', {
-                          'name': controllers[0].text.trim(),
-                          'email': controllers[1].text.trim(),
-                          'phone': controllers[2].text.trim(),
-                          'staff_id': controllers[3].text.trim(),
-                          'facility': controllers[4].text.trim(),
-                          'responsibilities': controllers[5].text.trim(),
-                          'password': controllers[6].text,
-                        });
+                        await widget.apiService.createHealthWorker(
+                          widget.accessToken,
+                          name: controllers[0].text,
+                          email: controllers[1].text,
+                          phone: controllers[2].text,
+                          staffId: controllers[3].text,
+                          facility: controllers[4].text,
+                          responsibilities: controllers[5].text,
+                          password: controllers[6].text,
+                        );
                         if (dialogContext.mounted) {
                           Navigator.pop(dialogContext, true);
                         }
@@ -171,7 +199,10 @@ class _ManageUsersViewState extends State<ManageUsersView> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        color: Color.fromARGB(255, 218, 155, 155),
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Text('Create account'),
             ),
@@ -185,7 +216,27 @@ class _ManageUsersViewState extends State<ManageUsersView> {
     }
     if (created == true && mounted) {
       await _refresh();
-      if (mounted) _showMessage('Health worker registered successfully.');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: const Icon(
+            Icons.check_circle_outline,
+            color: Color(0xFF2E7D32),
+            size: 40,
+          ),
+          title: const Text('Created successfully'),
+          content: const Text(
+            'The health worker can sign in using their full name, email, or staff ID and the initial password.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
     }
   }
 
@@ -193,6 +244,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
     TextEditingController controller,
     String label, {
     TextInputType? keyboardType,
+    String? helperText,
     int maxLines = 1,
     bool obscureText = false,
   }) {
@@ -205,6 +257,7 @@ class _ManageUsersViewState extends State<ManageUsersView> {
         obscureText: obscureText,
         decoration: InputDecoration(
           labelText: label,
+          helperText: helperText,
           border: const OutlineInputBorder(),
         ),
         validator: (value) =>

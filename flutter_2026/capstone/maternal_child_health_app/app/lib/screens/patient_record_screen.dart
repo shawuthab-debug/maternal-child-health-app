@@ -4,6 +4,8 @@ import '../models/auth_session.dart';
 import '../services/api_service.dart';
 import '../services/store.dart';
 import '../widgets/helpers.dart' show logout;
+import '../widgets/growth_chart.dart';
+import '../widgets/immunization_schedule_chart.dart';
 import 'immunization_screen.dart';
 
 class PatientRecordScreen extends StatelessWidget {
@@ -196,6 +198,8 @@ class ChildRecordScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
+          growthChart(context, childId as int?),
+          const SizedBox(height: 12),
           Text('Clinic visits', style: Theme.of(context).textTheme.titleLarge),
           if (visits.isEmpty)
             const Card(
@@ -242,6 +246,10 @@ class ChildRecordScreen extends StatelessWidget {
                   icon: const Icon(Icons.add),
                 ),
             ],
+          ),
+          ImmunizationScheduleChart(
+            child: child,
+            vaccinations: vaccines,
           ),
           if (vaccines.isEmpty)
             const Card(

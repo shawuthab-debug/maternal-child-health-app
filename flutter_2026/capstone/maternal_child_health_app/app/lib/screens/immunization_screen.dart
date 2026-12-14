@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../models/app_user.dart';
 import '../services/api_service.dart';
 import '../services/store.dart';
+import '../widgets/annual_immunization_line_chart.dart';
 import '../widgets/form_widgets.dart';
 import '../widgets/helpers.dart';
+import '../widgets/immunization_schedule_chart.dart';
 
 class ImmunizationScreen extends StatefulWidget {
   final int? initialChildId;
@@ -67,9 +69,19 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedChild =
+        Store.children.where((child) => child['id'] == _childId).firstOrNull;
+    final childVaccinations = Store.vaccinations
+        .where((record) => record['child_id'] == _childId)
+        .toList();
+
     return FormPage(
       title: 'Child immunization chart',
       children: [
+        AnnualImmunizationLineChart(
+          vaccinations: Store.vaccinations,
+        ),
+        const SizedBox(height: 16),
         if (Store.children.isEmpty)
           const Card(
             child: ListTile(title: Text('No child records are available.')),
@@ -88,6 +100,12 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
             onChanged: (value) => setState(() => _childId = value),
           ),
           const SizedBox(height: 16),
+          if (selectedChild != null)
+            ImmunizationScheduleChart(
+              child: selectedChild,
+              vaccinations: childVaccinations,
+            ),
+          const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -95,24 +113,20 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          ...Store.vaccinations
-              .where((record) => record['child_id'] == _childId)
-              .map((record) => Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.vaccines),
-                      title: Text(
-                        record['vaccine']?.toString() ?? 'Vaccine',
-                      ),
-                      subtitle: Text(
-                        'Due ${record['date_due'] ?? '—'}'
-                        '${record['date_given'] == null ? '' : ' • Given ${record['date_given']}'}',
-                      ),
-                      trailing: Text(record['status']?.toString() ?? 'Pending'),
-                    ),
-                  )),
-          if (Store.vaccinations
-              .where((record) => record['child_id'] == _childId)
-              .isEmpty)
+          ...childVaccinations.map((record) => Card(
+                child: ListTile(
+                  leading: const Icon(Icons.vaccines),
+                  title: Text(
+                    record['vaccine']?.toString() ?? 'Vaccine',
+                  ),
+                  subtitle: Text(
+                    'Due ${record['date_due'] ?? '—'}'
+                    '${record['date_given'] == null ? '' : ' • Given ${record['date_given']}'}',
+                  ),
+                  trailing: Text(record['status']?.toString() ?? 'Pending'),
+                ),
+              )),
+          if (childVaccinations.isEmpty)
             const Card(
               child: ListTile(title: Text('No vaccine records yet.')),
             ),
@@ -136,10 +150,15 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
                     items: const [
                       'BCG',
                       'OPV',
+                      'Hepatitis B',
                       'Pentavalent',
                       'PCV',
                       'Rotavirus',
-                      'Measles',
+                      'Malaria',
+                      'Vitamin A',
+                      'Measles / Rubella',
+                      'Yellow fever',
+                      'HPV',
                     ],
                     text: (value) => value,
                     onChanged: (value) => setState(() => _vaccine = value),
@@ -173,7 +192,9 @@ class _ImmunizationScreenState extends State<ImmunizationScreen> {
                     child: FilledButton(
                       onPressed: _saving ? null : _save,
                       child: _saving
-                          ? const CircularProgressIndicator()
+                          ? const CircularProgressIndicator(
+                              color: Colors.white,
+                            )
                           : const Text('Save immunization'),
                     ),
                   ),
