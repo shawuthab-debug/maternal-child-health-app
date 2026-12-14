@@ -18,12 +18,26 @@ class MaternalHealthApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Maternal and Child Health',
       theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF397354),
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.transparent,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF00796B),
+          primary: const Color(0xFF00796B),
+          secondary: const Color(0xFFF59E0B),
+          surface: const Color(0xFFF4F9F6),
+        ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF397354),
+          backgroundColor: Color(0xFF00796B),
           foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFFD5E8DD)),
+          ),
         ),
       ),
       builder: (context, child) {
