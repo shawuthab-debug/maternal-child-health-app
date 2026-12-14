@@ -116,7 +116,24 @@ class ApiService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic> && decoded['detail'] != null) {
-        return decoded['detail'].toString();
+        final detail = decoded['detail'];
+        if (detail is List) {
+          return detail.map((item) {
+            if (item is Map) {
+              final location = item['loc'];
+              final field = location is List && location.isNotEmpty
+                  ? location.last.toString()
+                  : null;
+              final message = item['msg']?.toString();
+              if (field != null && message != null) {
+                return '$field: $message';
+              }
+              if (message != null) return message;
+            }
+            return item.toString();
+          }).join('\n');
+        }
+        return detail.toString();
       }
     } catch (_) {}
     return response.body.isNotEmpty
@@ -125,7 +142,7 @@ class ApiService {
   }
 
   Future<AuthSession> login({
-    required String fullName,
+    required String username,
     required String password,
   }) async {
     final response = await _client.post(
@@ -135,7 +152,7 @@ class ApiService {
         'Accept': 'application/json',
       },
       body: {
-        'username': fullName.trim(),
+        'username': username.trim(),
         'password': password,
       },
     );
@@ -204,7 +221,7 @@ class ApiService {
         'password': password,
       }),
     );
-    if (response.statusCode != 201) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(response.statusCode, _extractError(response));
     }
     return jsonDecode(response.body) as Map<String, dynamic>;

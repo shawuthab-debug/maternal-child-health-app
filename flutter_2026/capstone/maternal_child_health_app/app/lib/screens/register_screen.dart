@@ -179,9 +179,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'System-generated email: $previewEmail',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF397354),
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -289,7 +289,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 children: [
                   if (_step > 0) ...[
                     OutlinedButton(
-                      onPressed: _saving ? null : () => setState(() => _step = 0),
+                      onPressed:
+                          _saving ? null : () => setState(() => _step = 0),
                       child: const Text('Back'),
                     ),
                     const SizedBox(width: 12),
@@ -305,7 +306,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ? const SizedBox(
                               height: 20,
                               width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
                             )
                           : Text(_step == 0 ? 'Next' : 'Register mother'),
                     ),

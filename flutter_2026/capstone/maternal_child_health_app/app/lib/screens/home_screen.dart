@@ -4,15 +4,22 @@ import '../models/app_user.dart';
 import '../models/auth_session.dart';
 import '../services/api_service.dart';
 import '../services/store.dart';
+import '../widgets/annual_immunization_line_chart.dart';
+import '../widgets/growth_chart.dart';
+import '../widgets/immunization_schedule_chart.dart';
 import 'anc_visit_screen.dart';
 import 'appointment_screen.dart';
-import 'forgot_password_screen.dart';
+import 'growth_record_screen.dart';
 import 'immunization_screen.dart';
 import 'login_screen.dart';
 import 'manage_users_view.dart';
+import 'maternal_care_guide_screen.dart';
 import 'patient_record_screen.dart';
 import 'register_child_screen.dart';
 import 'register_screen.dart';
+
+const _dashboardPink = Color(0xFFFFEAF2);
+const _dashboardBlue = Color(0xFFEAF2FF);
 
 class HomeScreen extends StatefulWidget {
   final ApiService apiService;
@@ -159,6 +166,11 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIcon: Icon(Icons.person),
         label: 'Profile',
       ),
+      NavigationDestination(
+        icon: Icon(Icons.favorite_border, color: Color(0xFFC2185B)),
+        selectedIcon: Icon(Icons.favorite, color: Color(0xFFC2185B)),
+        label: 'Care guide',
+      ),
     ];
   }
 
@@ -175,7 +187,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_isWorker) {
       return ['Health worker', 'Patients', 'Alerts', 'Profile'][_selectedTab];
     }
-    return ['Mother dashboard', 'My child', 'My profile'][_selectedTab];
+    return [
+      'Mother dashboard',
+      'My child',
+      'My profile',
+      'Pregnancy and baby care',
+    ][_selectedTab];
   }
 
   Widget _selectedPage() {
@@ -183,6 +200,8 @@ class _HomeScreenState extends State<HomeScreen> {
       switch (_selectedTab) {
         case 1:
           return ManageUsersView(
+            apiService: widget.apiService,
+            accessToken: widget.session.accessToken,
             onChanged: () => _refreshAll(showSpinner: false),
           );
         case 2:
@@ -212,6 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return _buildMotherChildren();
       case 2:
         return _buildProfile();
+      case 3:
+        return const MaternalCareGuideScreen();
       default:
         return _buildDashboard();
     }
@@ -296,9 +317,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           _actionTile(
             Icons.medical_services_outlined,
-            'Record clinic visit',
-            'Add an antenatal or child-health visit',
+            'Record antenatal visit',
+            'Record the mother’s clinic visit and measurements',
             () => _open(const AncVisitScreen()),
+          ),
+          _actionTile(
+            Icons.monitor_weight_outlined,
+            'Record child health visit',
+            'Save the child’s weight and update age-based timelines',
+            () => _open(const GrowthRecordScreen()),
           ),
           _actionTile(
             Icons.vaccines_outlined,
@@ -331,12 +358,30 @@ class _HomeScreenState extends State<HomeScreen> {
             'Review clinic reminders and overdue vaccines',
             () => setState(() => _selectedTab = 3),
           ),
+          _actionTile(
+            Icons.vaccines_outlined,
+            'Immunization chart',
+            'Review vaccine milestones for children',
+            () => _open(const ImmunizationScreen()),
+          ),
         ] else ...[
           const ListTile(
             leading: Icon(Icons.favorite_outline),
             title: Text('Your care information is available below.'),
             subtitle:
                 Text('Only your profile and your child’s records appear here.'),
+          ),
+          _actionTile(
+            Icons.notifications_active_outlined,
+            'Child immunization reminders',
+            'See upcoming vaccine milestones and the national schedule',
+            () => setState(() => _selectedTab = 1),
+          ),
+          _actionTile(
+            Icons.favorite_border,
+            'Pregnancy and baby care guide',
+            'Open the pink DO and DON’T guide',
+            () => setState(() => _selectedTab = 3),
           ),
           ...children.map(_childTile),
         ],
@@ -362,24 +407,40 @@ class _HomeScreenState extends State<HomeScreen> {
       childAspectRatio: 1.65,
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
-      children: stats.map((stat) {
-        return Card(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${stat.$2}',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+      children: [
+        for (final entry in stats.asMap().entries)
+          Card(
+            color: Colors.transparent,
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: entry.key.isEven
+                      ? const [_dashboardPink, _dashboardBlue]
+                      : const [_dashboardBlue, _dashboardPink],
                 ),
-                Text(stat.$1),
-              ],
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${entry.value.$2}',
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    Text(entry.value.$1),
+                  ],
+                ),
+              ),
             ),
           ),
-        );
-      }).toList(),
+      ],
     );
   }
 
@@ -390,12 +451,24 @@ class _HomeScreenState extends State<HomeScreen> {
     VoidCallback onTap,
   ) {
     return Card(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
+      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [_dashboardPink, _dashboardBlue],
+          ),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
       ),
     );
   }
@@ -472,8 +545,91 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           )
         else
-          ...Store.children.map(_childTile),
+          ...Store.children.expand((child) {
+            final vaccines = Store.vaccinations
+                .where((record) => record['child_id'] == child['id'])
+                .toList();
+            return [
+              _childTile(child),
+              growthChart(context, child['id'] as int?),
+              const SizedBox(height: 8),
+              ImmunizationScheduleChart(
+                child: child,
+                vaccinations: vaccines,
+              ),
+              const SizedBox(height: 8),
+            ];
+          }),
+        AnnualImmunizationLineChart(
+          vaccinations: Store.vaccinations,
+        ),
+        Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                  'Uganda routine immunisation schedule',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Use this guide with your child’s health card and confirm each visit with a health worker.',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: AspectRatio(
+                  aspectRatio: 768 / 1152,
+                  child: Image.asset(
+                    'assets/images/uganda_immunization_schedule.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _buildAdditionalBabyGuide(),
       ],
+    );
+  }
+
+  Widget _buildAdditionalBabyGuide() {
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              'Additional baby-vaccine infographic',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'Reference image only: schedules can differ from Uganda’s. Follow the current child health card and ask a health worker if anything differs.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: AspectRatio(
+              aspectRatio: 401 / 600,
+              child: Image.asset(
+                'assets/images/baby_vaccination_reference.png',
+                fit: BoxFit.contain,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -482,21 +638,33 @@ class _HomeScreenState extends State<HomeScreen> {
         .where((item) => item['id'] == child['mother_id'])
         .firstOrNull;
     return Card(
-      child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.child_care)),
-        title: Text(child['name']?.toString() ?? 'Child'),
-        subtitle: Text(
-          'Born ${child['dob'] ?? '—'}'
-          '${_isMother || mother == null ? '' : ' • Mother: ${mother['name']}'}',
+      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [_dashboardBlue, _dashboardPink],
+          ),
+          borderRadius: BorderRadius.circular(14),
         ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => _open(PatientRecordScreen(
-          mother: mother ?? const <String, dynamic>{},
-          children: [child],
-          apiService: widget.apiService,
-          session: widget.session,
-          selectedChildId: child['id'] as int?,
-        )),
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.child_care)),
+          title: Text(child['name']?.toString() ?? 'Child'),
+          subtitle: Text(
+            'Born ${child['dob'] ?? '—'}'
+            '${_isMother || mother == null ? '' : ' • Mother: ${mother['name']}'}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(PatientRecordScreen(
+            mother: mother ?? const <String, dynamic>{},
+            children: [child],
+            apiService: widget.apiService,
+            session: widget.session,
+            selectedChildId: child['id'] as int?,
+          )),
+        ),
       ),
     );
   }
@@ -612,12 +780,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        if (_isMother)
-          FilledButton.tonalIcon(
-            onPressed: () => _open(const ForgotPasswordScreen()),
-            icon: const Icon(Icons.lock_reset),
-            label: const Text('Forgot password'),
-          ),
       ],
     );
   }
@@ -626,7 +788,26 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tabTitle),
+        backgroundColor: const Color.fromARGB(255, 216, 39, 107),
+        foregroundColor: const Color.fromARGB(255, 134, 58, 90),
+        surfaceTintColor: const Color.fromARGB(0, 34, 141, 141),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: const IconThemeData(color: Color.fromARGB(255, 233, 106, 149)),
+        actionsIconTheme: const IconThemeData(color: Color.fromARGB(255, 81, 164, 231)),
+        flexibleSpace: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xFFC2185B), Color(0xFF1976D2)],
+            ),
+          ),
+        ),
+        title: Text(
+          _tabTitle,
+          style: const TextStyle(color: Color.fromARGB(255, 108, 110, 228)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -659,6 +840,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
+        indicatorColor:
+            _isMother && _selectedTab == 3 ? const Color.fromARGB(255, 224, 94, 138) : null,
         destinations: _destinations,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
       ),

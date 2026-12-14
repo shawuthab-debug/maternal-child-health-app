@@ -6,6 +6,7 @@ from typing import Annotated, Optional
 
 import bcrypt
 import jwt
+from email_validator import EmailNotValidError, validate_email
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,8 +42,15 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     )
 
 
-def create_access_token(user_id: int, role: str, session_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+def create_access_token(
+    user_id: int,
+    role: str,
+    session_id: str,
+    expires_at: Optional[datetime] = None,
+) -> str:
+    expire = expires_at or (
+        datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     payload = {"sub": str(user_id), "role": role, "sid": session_id, "exp": expire}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -63,27 +71,13 @@ def validate_two_full_names(name: str) -> str:
 
 
 def validate_staff_email(email: str) -> str:
-    """Staff (Admin & Health Worker) emails must contain a special character before '@' and end with '.com'."""
-    cleaned = email.strip().lower()
-    if cleaned.count("@") != 1:
-        raise ValueError("Email must contain exactly one '@' symbol.")
-    if not cleaned.endswith(".com"):
-        raise ValueError("Staff email must end with '.com'.")
-    local_part, domain_part = cleaned.split("@")
-    if not local_part or not domain_part:
-        raise ValueError("Email must have both a username before '@' and a domain after '@'.")
-    if not re.search(r"[_\-+!#$%&*]", local_part):
-        raise ValueError(
-            "Staff email username must include at least one special character (e.g., '_', '-', '+', '#')."
-        )
-    if not re.fullmatch(r"[a-z0-9_\-+!#$%&*]+", local_part):
-        raise ValueError("Email username contains invalid characters.")
-    domain_name = domain_part[: -len(".com")]
-    if not domain_name or not re.fullmatch(r"[a-z0-9\-]+", domain_name):
-        raise ValueError(
-            "Email domain must contain letters/numbers/hyphens only before '.com' (e.g., '@mchclinic.com')."
-        )
-    return cleaned
+    try:
+        return validate_email(
+            email.strip(),
+            check_deliverability=False,
+        ).normalized.lower()
+    except EmailNotValidError as error:
+        raise ValueError("Enter a valid work email address.") from error
 
 
 def validate_mother_gmail(email: str) -> str:
@@ -156,6 +150,7 @@ class User(UserBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     password: str
     active_session_id: Optional[str] = Field(default=None)
+    active_session_expires_at: Optional[datetime] = Field(default=None)
 
 
 class UserRead(UserBase):
@@ -473,6 +468,20 @@ def migrate_mother_parent_columns() -> None:
 migrate_mother_parent_columns()
 
 
+def migrate_user_session_expiry_column() -> None:
+    with engine.begin() as connection:
+        existing_columns = {
+            column["name"] for column in inspect(connection).get_columns("user")
+        }
+        if "active_session_expires_at" not in existing_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE user ADD COLUMN active_session_expires_at DATETIME"
+            )
+
+
+migrate_user_session_expiry_column()
+
+
 def ensure_unique_person(
     session: Session,
     name: str,
@@ -527,7 +536,7 @@ def ensure_unique_person(
 tags_metadata = [
     {
         "name": "Authentication",
-        "description": "Login by full name (username) and password, logout, and current user profile.",
+        "description": "Login by full name, email, or staff ID and password; logout; and current user profile.",
     },
     {
         "name": "Admin",
@@ -695,14 +704,19 @@ def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: SessionDep,
 ):
-    name_input = " ".join(form_data.username.strip().split())
+    identifier = form_data.username.strip()
+    name_input = " ".join(identifier.split())
     user = session.exec(
-        select(User).where(func.lower(User.name) == name_input.lower())
+        select(User).where(
+            (func.lower(User.name) == name_input.lower())
+            | (func.lower(User.email) == identifier.lower())
+            | (func.lower(User.staff_id) == identifier.lower())
+        )
     ).first()
     if user is None or not verify_password(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid full name (username) or password",
+            detail="Invalid full name, email, staff ID, or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
@@ -710,19 +724,37 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact Admin.",
         )
-    if user.role == "health_worker" and user.active_session_id is not None:
+    now = datetime.now(timezone.utc)
+    active_session_expires_at = user.active_session_expires_at
+    if (
+        active_session_expires_at is not None
+        and active_session_expires_at.tzinfo is None
+    ):
+        active_session_expires_at = active_session_expires_at.replace(
+            tzinfo=timezone.utc
+        )
+    if (
+        user.role == "health_worker"
+        and user.active_session_id is not None
+        and active_session_expires_at is not None
+        and active_session_expires_at > now
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This health worker account is already logged in. Log out first.",
         )
 
     session_id = str(uuid.uuid4())
+    expires_at = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     user.active_session_id = session_id
+    user.active_session_expires_at = expires_at
     session.add(user)
     session.commit()
 
     return Token(
-        access_token=create_access_token(user.id, user.role, session_id),
+        access_token=create_access_token(
+            user.id, user.role, session_id, expires_at=expires_at
+        ),
         role=user.role,
         user_id=user.id,
         name=user.name,
@@ -732,6 +764,7 @@ def login(
 @app.post("/logout", tags=["Authentication"])
 def logout(current_user: CurrentUserDep, session: SessionDep):
     current_user.active_session_id = None
+    current_user.active_session_expires_at = None
     session.add(current_user)
     session.commit()
     return {"message": f"{current_user.name} logged out successfully"}
@@ -810,6 +843,9 @@ def update_user_by_admin(
         exclude_user_id=user.id,
     )
     apply_partial_update(user, data)
+    if data.is_active is False:
+        user.active_session_id = None
+        user.active_session_expires_at = None
     session.add(user)
     session.commit()
     session.refresh(user)

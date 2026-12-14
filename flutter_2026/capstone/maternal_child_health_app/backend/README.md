@@ -65,7 +65,7 @@ This backend powers the **Maternal and Child Health App**, built with **FastAPI*
 
 ## Backend Files & Their Purpose
 
- ##---`main.py`---##: Core FastAPI application. Defines the SQLite database connection, SQLModel tables, Pydantic validation schemas, bcrypt password hashing, JWT authentication and single-session enforcement, role-based dependency guards, and all REST API endpoints.
+ ##---`main.py`---##: Core FastAPI application. Defines the SQLite database connection, SQLModel tables, Pydantic validation schemas, bcrypt password hashing, JWT authentication and expiring single-session enforcement, role-based dependency guards, and all REST API endpoints.
  **`seed.py`**: Initial database seeding script. Creates the database tables and inserts initial staff accounts (`Sarah Namukasa` as `admin`, and `Grace Nabirye`, `Esther Nakato`, and `Ruth Babirye` as `health_worker`) using the exact validators imported from `main.py` while skipping already existing accounts to prevent duplicates.
  **`database.sql`**: Reference SQL structure and table definitions for the database schema.
  **`requirements.txt`**: Lists all Python packages required to run the backend environment.
@@ -76,8 +76,8 @@ This backend powers the **Maternal and Child Health App**, built with **FastAPI*
 ## Imports in `main.py` & Why Each Was Used
 
  **`os`**: Used to read environment variables (`os.getenv("MCH_SECRET_KEY", ...)`), keeping cryptographic secret keys configurable outside source code while providing a local development fallback.
- **`re`**: Used for regular expression validation (`re.fullmatch`, `re.search`) to enforce strict formatting rules on full names (at least two letter-only names), staff emails (special character required, no full stops), and mother Gmail usernames.
- **`uuid`**: Used to generate unique session identifiers (`uuid.uuid4()`) at login so the backend can bind each JWT to an active database session (`active_session_id`) and enforce single-session login rules for health workers.
+ **`re`**: Used for regular expression validation (`re.fullmatch`, `re.search`) to enforce formatting rules on full names (at least two letter-only names) and mother Gmail usernames.
+ **`uuid`**: Used to generate unique session identifiers (`uuid.uuid4()`) at login so the backend can bind each JWT to an active database session (`active_session_id`). Health worker sessions expire with their 120-minute JWT; expired or legacy sessions can be replaced at the next login.
  **`datetime` (`date`, `datetime`, `timedelta`, `timezone`)**:
    `datetime` & `timezone`: Used to generate UTC expiration timestamps (`exp`) for JWT access tokens.
    `date` & `timedelta`: Used to calculate maternal age from `dob` (14–55 years), bound expected `due_date` values (-30 days to +280 days), schedule automatic SMS reminders one day before appointments (`appt_date - timedelta(days=1)`), and identify overdue vaccinations and missed appointments (`date_due < today`).
@@ -107,11 +107,11 @@ This backend powers the **Maternal and Child Health App**, built with **FastAPI*
 ### 1. Security & Authentication Helpers
  **`hash_password` / `verify_password`**: Ensures plain-text passwords are never stored in `maternal.db`.
  **`create_access_token`**: Embeds `sub` (`user_id`), `role`, `sid` (`session_id`), and `exp` (120 minutes) into a signed JWT.
- **`get_current_user`**: Decodes the bearer token, verifies the user exists and `is_active` is `True`, confirms the token `role` matches the database `role`, and checks that `sid` matches `user.active_session_id` (invalidating tokens immediately after `/logout`).
+ **`get_current_user`**: Decodes the bearer token, verifies the user exists and `is_active` is `True`, confirms the token `role` matches the database `role`, and checks that `sid` matches `user.active_session_id` (invalidating tokens immediately after `/logout` or session replacement).
  **`require_admin` & `require_health_worker`**: Role-based dependency guards returning `403 Forbidden` if a user attempts to access endpoints outside their role.
 
 ### 2. Data Integrity & Validation Rules* **`validate_two_full_names`**: Requires at least two full words containing only letters (`[A-Za-z]{2,}`).
- **`validate_staff_email`**: Enforces that `admin` and `health_worker` emails contain at least one special character (`_`, `-`, `+`, `!`, `#`, `$`, `%`, `&`, `*`) and zero full stops (`.`).
+ **`validate_staff_email`**: Checks that `admin` and `health_worker` emails have valid email syntax without requiring a particular domain or special character.
  **`validate_mother_gmail`**: Enforces that mother emails strictly end with `@gmail.com`. When left blank during registration, `register_mother_and_account` auto-generates a unique clinic Gmail address (`firstname.lastname.last4digits@gmail.com`) so mothers without personal email accounts can still be registered smoothly.
  **`normalize_phone`**: Enforces 10-digit phone numbers starting with `07`.
 
@@ -120,12 +120,12 @@ This backend powers the **Maternal and Child Health App**, built with **FastAPI*
  **`ensure_unique_person`**: Prevents duplicate accounts across `name`, `phone`, `email`, and `staff_id`, guaranteeing one person holds one permanent role (`409 Conflict` on duplicates).
 
 ### 3. Database Models & Joined Read Schemas
- **`User` & `UserRead`**: Stores login credentials, immutable `role`, `staff_id`, `facility`, `responsibilities`, `is_active`, and `active_session_id`. `UserRead` strips sensitive fields (`password`, `active_session_id`) from API responses.
+ **`User` & `UserRead`**: Stores login credentials, immutable `role`, `staff_id`, `facility`, `responsibilities`, `is_active`, `active_session_id`, and its expiry. `UserRead` strips sensitive fields (password and session data) from API responses.
  **`Mother`, `MotherUpdate`, & `MotherRead`**: Links a mother's clinical record (`dob`, `village`, `due_date`) to her `User` account (`user_id`) and registering health worker (`owner_id`). `MotherRead` and `build_mother_read` join `User` fields (`name`, `email`, `phone`) onto `Mother` clinical fields so `GET /mothers` and `GET /mothers/{mother_id}` return complete mother profiles in a single call.
 ##`Child`, `Visit`, `Vaccination`, `Appointment`, & `Reminder`##: Track child profiles, antenatal/growth measurements (`weight`, `height_cm`, `bp`), immunization schedules, clinic appointments (which auto-generate a `Reminder` 1 day prior when `send_sms_reminder=True`), and SMS alerts.
 
 ### 4. Endpoint Groups & Access Isolation
-##---Authentication (`/`, `/login`, `/logout`, `/me`)**: Authenticates users by full name and password, blocks concurrent logins for `health_worker` accounts (`409 Conflict`) until `/logout` is called, and returns the active user's profile.
+##---Authentication (`/`, `/login`, `/logout`, `/me`)**: Authenticates users by full name, email, or staff ID and password. A health worker can have one active session; another login is rejected while that session is valid, while logout, token expiry, or replacement of a stale/legacy session releases the account.
 
  ##---Admin (`/admin/health-workers`, `/admin/users`, `/admin/reports/summary`)---##: Allows admins to create, view, update, deactivate, or delete user accounts and view aggregated clinic statistics without exposing private mother clinical records.
 

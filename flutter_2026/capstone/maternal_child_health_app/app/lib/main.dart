@@ -14,6 +14,12 @@ class MaternalHealthApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const pink = Color(0xFFC2185B);
+    const blue = Color(0xFF1976D2);
+    const blush = Color(0xFFFFF7FA);
+    const blushBorder = Color(0xFFF1C6D4);
+    const paleBlue = Color.fromARGB(255, 131, 161, 218);
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Maternal and Child Health',
@@ -21,22 +27,75 @@ class MaternalHealthApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.transparent,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00796B),
-          primary: const Color(0xFF00796B),
-          secondary: const Color(0xFFF59E0B),
-          surface: const Color(0xFFF4F9F6),
+          seedColor: pink,
+          primary: pink,
+          secondary: blue,
+          tertiary: const Color(0xFF64B5F6),
+          surface: blush,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF00796B),
+          backgroundColor: pink,
           foregroundColor: Colors.white,
           elevation: 0,
         ),
         cardTheme: CardThemeData(
-          color: Colors.white,
+          color: blush,
           elevation: 1,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFD5E8DD)),
+            side: const BorderSide(color: blushBorder),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: pink,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: const Color(0xFFE7B7C9),
+            disabledForegroundColor: const Color(0xFF704052),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: blue,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: pink,
+            side: const BorderSide(color: pink),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: blue),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: blush,
+          indicatorColor: const Color(0xFFF9DCE6),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              color: states.contains(WidgetState.selected) ? pink : blue,
+            ),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Color.lerp(blush, paleBlue, 0.18),
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: pink, width: 2),
+            borderRadius: BorderRadius.all(Radius.circular(12)),
           ),
         ),
       ),
