@@ -59,3 +59,5 @@ urllib3==2.8.0
 uvicorn==0.54.0
 watchfiles==1.3.0
 websockets==17.4
+bcrypt==4.1.0
+pyjwt==3.4.3
