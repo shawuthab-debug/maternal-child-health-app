@@ -138,6 +138,12 @@ This backend powers the **Maternal and Child Health App**, built with **FastAPI*
 
 ## How the Backend Was Set Up & Run
 
+For a demo-only Render deployment with persistent SQLite storage, a generated
+JWT secret, and an environment-configured first admin, see
+[`DEPLOYMENT.md`](../DEPLOYMENT.md) and the repository's `render.yaml` Blueprint.
+Use dummy records only; the current deployment setup is not certified for real
+patient information.
+
 1. **Navigated through the backend directory and activated the virtual environment (Windows PowerShell):**
    ```powershell
    cd flutter_2026\capstone\maternal_child_health_app\backend
