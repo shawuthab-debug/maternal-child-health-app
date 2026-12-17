@@ -9,13 +9,15 @@ import jwt
 from email_validator import EmailNotValidError, validate_email
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import field_validator
 from sqlalchemy import func, inspect
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
-SECRET_KEY = os.getenv(
-    "MCH_SECRET_KEY", "dev-only-secret-key-change-before-production"
-)
+SECRET_KEY = os.getenv("MCH_SECRET_KEY")
+if os.getenv("RENDER") and not SECRET_KEY:
+    raise RuntimeError("MCH_SECRET_KEY must be configured for Render deployments.")
+SECRET_KEY = SECRET_KEY or "dev-only-secret-key-change-before-production"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 120
 
@@ -128,8 +130,12 @@ def validate_mother_due_date(due_date: Optional[date]) -> Optional[date]:
     return due_date
 
 
+DATABASE_URL = os.getenv("MCH_DATABASE_URL", "sqlite:///maternal.db")
 engine = create_engine(
-    "sqlite:///maternal.db", connect_args={"check_same_thread": False}
+    DATABASE_URL,
+    connect_args={"check_same_thread": False}
+    if DATABASE_URL.startswith("sqlite")
+    else {},
 )
 
 
@@ -532,6 +538,70 @@ def ensure_unique_person(
             )
 
 
+def bootstrap_initial_admin() -> None:
+    if not os.getenv("RENDER"):
+        return
+
+    with Session(engine) as session:
+        existing_admin = session.exec(
+            select(User).where(User.role == "admin")
+        ).first()
+        if existing_admin:
+            return
+
+        config = {
+            "MCH_BOOTSTRAP_ADMIN_NAME": os.getenv("MCH_BOOTSTRAP_ADMIN_NAME"),
+            "MCH_BOOTSTRAP_ADMIN_EMAIL": os.getenv("MCH_BOOTSTRAP_ADMIN_EMAIL"),
+            "MCH_BOOTSTRAP_ADMIN_PHONE": os.getenv("MCH_BOOTSTRAP_ADMIN_PHONE"),
+            "MCH_BOOTSTRAP_ADMIN_STAFF_ID": os.getenv(
+                "MCH_BOOTSTRAP_ADMIN_STAFF_ID"
+            ),
+            "MCH_BOOTSTRAP_ADMIN_PASSWORD": os.getenv(
+                "MCH_BOOTSTRAP_ADMIN_PASSWORD"
+            ),
+        }
+        missing = [key for key, value in config.items() if not value]
+        if missing:
+            raise RuntimeError(
+                "Set these environment variables to create the first admin: "
+                + ", ".join(missing)
+            )
+
+        name = validate_two_full_names(config["MCH_BOOTSTRAP_ADMIN_NAME"])
+        email = validate_staff_email(config["MCH_BOOTSTRAP_ADMIN_EMAIL"])
+        phone = normalize_phone(config["MCH_BOOTSTRAP_ADMIN_PHONE"])
+        staff_id = config["MCH_BOOTSTRAP_ADMIN_STAFF_ID"].strip()
+        password = config["MCH_BOOTSTRAP_ADMIN_PASSWORD"]
+        if not 12 <= len(password) <= 64:
+            raise RuntimeError(
+                "The initial admin password must be between 12 and 64 characters."
+            )
+
+        ensure_unique_person(
+            session=session,
+            name=name,
+            phone=phone,
+            email=email,
+            staff_id=staff_id,
+        )
+        session.add(
+            User(
+                name=name,
+                email=email,
+                phone=phone,
+                role="admin",
+                staff_id=staff_id,
+                facility="Main Clinic",
+                responsibilities="Manages health worker accounts.",
+                password=hash_password(password),
+            )
+        )
+        session.commit()
+
+
+bootstrap_initial_admin()
+
+
 tags_metadata = [
     {
         "name": "Authentication",
@@ -579,7 +649,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv("MCH_CORS_ORIGINS", "*").split(",")
+        if origin.strip()
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
     allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
