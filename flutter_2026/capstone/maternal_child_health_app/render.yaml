@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: maternal-child-health-api
+    runtime: python
+    plan: starter
+    rootDir: flutter_2026/capstone/maternal_child_health_app/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    disk:
+      name: maternal-child-health-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: MCH_SECRET_KEY
+        generateValue: true
+      - key: MCH_DATABASE_URL
+        value: sqlite:////var/data/maternal.db
+      - key: MCH_CORS_ORIGINS
+        value: https://maternal-child-health-web.onrender.com
+      - key: MCH_BOOTSTRAP_ADMIN_NAME
+        sync: false
+      - key: MCH_BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: MCH_BOOTSTRAP_ADMIN_PHONE
+        sync: false
+      - key: MCH_BOOTSTRAP_ADMIN_STAFF_ID
+        sync: false
+      - key: MCH_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+  - type: web
+    name: maternal-child-health-web
+    runtime: static
+    rootDir: flutter_2026/capstone/maternal_child_health_app/app
+    buildCommand: |
+      git clone --depth 1 --branch stable https://github.com/flutter/flutter.git /tmp/flutter
+      export PATH="/tmp/flutter/bin:$PATH"
+      flutter config --no-analytics
+      flutter pub get
+      flutter build web --release --dart-define=API_BASE_URL=https://maternal-child-health-api.onrender.com
+    staticPublishPath: build/web

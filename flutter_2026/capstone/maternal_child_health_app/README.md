@@ -47,8 +47,11 @@ The **Integrated Maternal and Child Health Monitoring System** bridges clinic st
 - **Mobile Frontend:** Flutter (Dart)
 - **Backend API:** FastAPI (Python), SQLModel / SQLAlchemy, JWT Authentication (`PyJWT` + `bcrypt`)
 - **Database:** SQLite (`maternal.db`) / Relational Schema (`users`, `mothers`, `children`, `visits`, `vaccinations`, `appointments`, `reminders`)
+- **UI/UX Prototyping:** Handdrawn
+---
 
-## Screenshots
+### 1. Screenshots
+> *Ensure your exported screen images are saved inside the `screenshots/` folder and match the filenames below.*
 
 ### 1. Onboarding & Role-Based Sign-In
 | Get Started | Sign-In Screen |
@@ -71,15 +74,55 @@ The **Integrated Maternal and Child Health Monitoring System** bridges clinic st
 
 ```text
 maternal_child_health_app/
-├── backend/                 # FastAPI application, models, auth & endpoints
-│   ├── main.py
-│   └── requirements.txt
-├── frontend/                # Flutter mobile application source code
+├── app/                                 # Flutter mobile application
 │   └── lib/
-├── docs/                    # ERD, data dictionary, API docs & UI wireframes
-│   └── ERD.png
-├── screenshots/             # App screenshots referenced in this README
-└── README.md
+│       ├── models/                      # Data models
+│       │   ├── app_user.dart
+│       │   ├── appointment.dart
+│       │   ├── child.dart
+│       │   ├── growth_record.dart
+│       │   ├── immunization.dart
+│       │   ├── mother_profile.dart
+│       │   └── visit.dart
+│       ├── screens/                     # Application UI screens
+│       │   ├── admin_home.dart
+│       │   ├── anc_visit_screen.dart
+│       │   ├── child_detailed_screen.dart
+│       │   ├── record_view.dart
+│       │   ├── welcome_screen.dart
+│       │   └── ...                      # Additional role & clinical feature screens
+│       ├── services/                    # API client, formatting, seeding & local storage
+│       │   ├── api_service.dart
+│       │   ├── formatters.dart
+│       │   ├── seed_data.dart
+│       │   └── storage.dart
+│       ├── widgets/                     # Reusable UI & validation widgets
+│       │   ├── app_background.dart
+│       │   ├── form_widgets.dart
+│       │   ├── growth_chart.dart
+│       │   ├── helpers.dart
+│       │   ├── staff_validation.dart
+│       │   ├── start_card.dart
+│       │   └── user_validators.dart
+│       └── main.dart                    # Application entry point
+├── backend/                             # FastAPI backend & database setup
+│   ├── .gitignore
+│   ├── README.md
+│   ├── database.sql
+│   ├── main.py
+│   ├── requirements.txt
+│   └── seed.py
+├── docs/                                # System documentation, schemas & UI screens
+│   ├── databases/
+│   │   ├── data_dictionary.pdf
+│   │   └── tables.txt
+│   ├── screens/
+│   │   └── screens.pdf
+│   ├── api_documentation.md
+│   ├── erd.png
+│   ├── final_documentation_design
+│   └── group_work_project_idea.md
+└── README.md                            # Top-level project overview & setup guide
 
 ## Run the backend API(FastAPI)
 cd backend
@@ -87,9 +130,10 @@ pip install fastapi uvicorn sqlmodel pyjwt bcrypt python-multipart
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 ## Run the MobileApp(Flutter) 
-cd backend
-pip install fastapi uvicorn sqlmodel pyjwt bcrypt python-multipart
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+cd app
+flutter pub get 
+flutter run
 
 ## Build a Shareable Android APK for Device Testing
+cd app 
 flutter build apk --release
