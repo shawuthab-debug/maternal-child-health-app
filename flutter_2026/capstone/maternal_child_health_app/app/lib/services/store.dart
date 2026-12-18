@@ -15,6 +15,7 @@ class Store {
   static final List<Map<String, dynamic>> reminders = [];
   static final List<Map<String, dynamic>> immunizations = [];
   static final List<Map<String, dynamic>> growth = [];
+  static Map<String, dynamic> adminSummary = {};
 
   static int smsSent = 0;
 
@@ -30,16 +31,34 @@ class Store {
     final loggedIn = current;
     if (loggedIn == null) return;
 
-    final rawUsers = await ApiService.get('/users') as List<dynamic>;
-    users
-      ..clear()
-      ..addAll(
+    users.clear();
+    if (loggedIn.role == UserRole.admin) {
+      final rawUsers = await ApiService.get('/admin/users') as List<dynamic>;
+      users.addAll(
         rawUsers.map((e) => AppUser.fromJson(Map<String, dynamic>.from(e))),
       );
+      adminSummary = Map<String, dynamic>.from(
+        await ApiService.get('/admin/reports/summary') as Map<String, dynamic>,
+      );
+    } else {
+      adminSummary = {};
+    }
 
     final rawMothers = await ApiService.get('/mothers') as List<dynamic>;
     final allMothers =
         rawMothers.map((e) => Map<String, dynamic>.from(e)).toList();
+    if (loggedIn.role != UserRole.admin) {
+      users
+        ..clear()
+        ..addAll(allMothers.map((mother) => AppUser(
+              id: mother['user_id'] as int?,
+              name: mother['name']?.toString() ?? '',
+              email: mother['email']?.toString() ?? '',
+              phone: mother['phone']?.toString() ?? '',
+              role: UserRole.mother,
+              active: mother['is_active'] as bool? ?? true,
+            )));
+    }
 
     final rawChildren = await ApiService.get('/children') as List<dynamic>;
     final allChildren =
@@ -122,42 +141,45 @@ class Store {
     }
   }
 
-  /// Health-worker-only mother registration: generates .com email, creates mother record,
-  /// and creates a phone reminder for the next appointment.
+  /// Registers a mother through the health-worker API and optionally books an appointment.
   static Future<Map<String, dynamic>> registerMotherByHealthWorker({
     required String name,
     required String phone,
     required String initialPassword,
     required String village,
-    DateTime? dob,
+    required DateTime dob,
     DateTime? dueDate,
     DateTime? nextAppointmentDate,
+    String? fatherName,
+    String? fatherPhone,
+    String? fatherOccupation,
   }) async {
     final staff = current;
-    if (staff == null ||
-        (staff.role != UserRole.worker && staff.role != UserRole.admin)) {
+    if (staff == null || staff.role != UserRole.worker) {
       throw StateError('Only a logged-in health worker can register a mother.');
     }
 
-    final generatedEmail = AppUser.generateMotherEmail(name, phone);
-
-    final createdUserJson = await ApiService.post('/users', {
+    final result = await ApiService.post('/health-worker/register-mother', {
       'name': name.trim(),
-      'email': generatedEmail,
       'phone': phone.trim(),
-      'role': UserRole.mother.value,
       'password': initialPassword,
-    }) as Map<String, dynamic>;
-
-    final createdUser = AppUser.fromJson(createdUserJson);
-
-    final createdMother = await ApiService.post('/mothers', {
-      'user_id': createdUser.id,
-      if (dob != null) 'dob': dob.toIso8601String().split('T').first,
+      'dob': dob.toIso8601String().split('T').first,
       'village': village.trim(),
+      if (fatherName != null && fatherName.trim().isNotEmpty)
+        'father_name': fatherName.trim(),
+      if (fatherPhone != null && fatherPhone.trim().isNotEmpty)
+        'father_phone': fatherPhone.trim(),
+      if (fatherOccupation != null && fatherOccupation.trim().isNotEmpty)
+        'father_occupation': fatherOccupation.trim(),
       if (dueDate != null)
         'due_date': dueDate.toIso8601String().split('T').first,
     }) as Map<String, dynamic>;
+    final createdUser = AppUser.fromJson(
+      Map<String, dynamic>.from(result['user'] as Map<String, dynamic>),
+    );
+    final createdMother = Map<String, dynamic>.from(
+      result['mother'] as Map<String, dynamic>,
+    );
 
     if (nextAppointmentDate != null) {
       final apptDateStr =
@@ -168,14 +190,7 @@ class Store {
         'appt_date': apptDateStr,
         'type': 'Antenatal',
         'status': 'Pending',
-      });
-
-      await ApiService.post('/reminders', {
-        'user_id': createdUser.id,
-        'message':
-            'Hello ${createdUser.name}, your next clinic appointment is scheduled for $apptDateStr.',
-        'send_date': apptDateStr,
-        'sent': false,
+        'send_sms_reminder': true,
       });
     }
 

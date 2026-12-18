@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/app_user.dart';
 import '../services/api_service.dart';
 import '../services/store.dart';
+import '../widgets/helpers.dart' show logout;
 
 class RegisterChildScreen extends StatefulWidget {
   const RegisterChildScreen({super.key});
@@ -79,7 +80,16 @@ class _RegisterChildScreenState extends State<RegisterChildScreen> {
     final isMother = Store.current?.role == UserRole.mother;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Register Child')),
+      appBar: AppBar(
+        title: const Text('Register Child'),
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: () => logout(context),
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -98,9 +108,10 @@ class _RegisterChildScreenState extends State<RegisterChildScreen> {
                     final mid = m['id'] as int;
                     final uid = m['user_id'];
                     final uName = Store.users
-                        .where((u) => u.id == uid)
-                        .map((u) => u.name)
-                        .firstOrNull ?? 'Mother #$mid';
+                            .where((u) => u.id == uid)
+                            .map((u) => u.name)
+                            .firstOrNull ??
+                        'Mother #$mid';
                     return DropdownMenuItem<int>(
                       value: mid,
                       child: Text('$uName (${m['village'] ?? ''})'),
@@ -165,7 +176,10 @@ class _RegisterChildScreenState extends State<RegisterChildScreen> {
                     ? const SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Text('Save Child'),
               ),

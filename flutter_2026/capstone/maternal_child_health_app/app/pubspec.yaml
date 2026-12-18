@@ -18,3 +18,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/newborn-baby.png
+    - assets/images/maternity-care.png
+    - assets/images/newborn-family.png
+    - assets/images/care-team.png
+    - assets/images/uganda_immunization_schedule.png
+    - assets/images/baby_vaccination_reference.png
