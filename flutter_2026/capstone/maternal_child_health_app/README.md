@@ -44,10 +44,10 @@ The **Integrated Maternal and Child Health Monitoring System** bridges clinic st
 
 ## System Architecture & Tech Stack
 
-- **Mobile Frontend:** Flutter (Dart)
-- **Backend API:** FastAPI (Python), SQLModel / SQLAlchemy, JWT Authentication (`PyJWT` + `bcrypt`)
-- **Database:** SQLite (`maternal.db`) / Relational Schema (`users`, `mothers`, `children`, `visits`, `vaccinations`, `appointments`, `reminders`)
-- **UI/UX Prototyping:** Handdrawn
+- **Mobile Frontend:** Flutter (Dart, Material 3), local demo seeding (`seedDemoData()`), custom background/theme wrapper (`AppBackground`), starting at `WelcomeScreen`
+- **Backend API:** FastAPI (Python), SQLModel / SQLAlchemy, JWT Authentication(`HS256`), `bcrypt`, `email-validator`, `CORSMiddleware`
+- **Database:** SQLite (`maternal.db`)  by default, configurable via `MCH_DATABASE_URL`) with automatic column migrations for mother/parent details and session expiry / Relational Schema (`users`, `mothers`, `children`, `visits`, `vaccinations`, `appointments`, `reminders`)
+- **UI/UX Prototyping:** Handdrawn wireframes and screens specifications (`docs/screens/screens.pdf`)
 ---
 
 ### 1. Screenshots
