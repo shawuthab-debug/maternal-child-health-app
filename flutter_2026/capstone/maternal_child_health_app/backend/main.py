@@ -6,16 +6,18 @@ from typing import Annotated, Optional
 
 import bcrypt
 import jwt
+from email_validator import EmailNotValidError, validate_email
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import field_validator
-from sqlalchemy import func
+from sqlalchemy import func, inspect
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
-SECRET_KEY = os.getenv(
-    "MCH_SECRET_KEY", "dev-only-secret-key-change-before-production"
-)
+SECRET_KEY = os.getenv("MCH_SECRET_KEY")
+if os.getenv("RENDER") and not SECRET_KEY:
+    raise RuntimeError("MCH_SECRET_KEY must be configured for Render deployments.")
+SECRET_KEY = SECRET_KEY or "dev-only-secret-key-change-before-production"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 120
 
@@ -41,8 +43,15 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     )
 
 
-def create_access_token(user_id: int, role: str, session_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+def create_access_token(
+    user_id: int,
+    role: str,
+    session_id: str,
+    expires_at: Optional[datetime] = None,
+) -> str:
+    expire = expires_at or (
+        datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     payload = {"sub": str(user_id), "role": role, "sid": session_id, "exp": expire}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -63,27 +72,13 @@ def validate_two_full_names(name: str) -> str:
 
 
 def validate_staff_email(email: str) -> str:
-    """Staff (Admin & Health Worker) emails must contain a special character before '@' and end with '.com'."""
-    cleaned = email.strip().lower()
-    if cleaned.count("@") != 1:
-        raise ValueError("Email must contain exactly one '@' symbol.")
-    if not cleaned.endswith(".com"):
-        raise ValueError("Staff email must end with '.com'.")
-    local_part, domain_part = cleaned.split("@")
-    if not local_part or not domain_part:
-        raise ValueError("Email must have both a username before '@' and a domain after '@'.")
-    if not re.search(r"[_\-+!#$%&*]", local_part):
-        raise ValueError(
-            "Staff email username must include at least one special character (e.g., '_', '-', '+', '#')."
-        )
-    if not re.fullmatch(r"[a-z0-9_\-+!#$%&*]+", local_part):
-        raise ValueError("Email username contains invalid characters.")
-    domain_name = domain_part[: -len(".com")]
-    if not domain_name or not re.fullmatch(r"[a-z0-9\-]+", domain_name):
-        raise ValueError(
-            "Email domain must contain letters/numbers/hyphens only before '.com' (e.g., '@mchclinic.com')."
-        )
-    return cleaned
+    try:
+        return validate_email(
+            email.strip(),
+            check_deliverability=False,
+        ).normalized.lower()
+    except EmailNotValidError as error:
+        raise ValueError("Enter a valid work email address.") from error
 
 
 def validate_mother_gmail(email: str) -> str:
@@ -135,8 +130,12 @@ def validate_mother_due_date(due_date: Optional[date]) -> Optional[date]:
     return due_date
 
 
+DATABASE_URL = os.getenv("MCH_DATABASE_URL", "sqlite:///maternal.db")
 engine = create_engine(
-    "sqlite:///maternal.db", connect_args={"check_same_thread": False}
+    DATABASE_URL,
+    connect_args={"check_same_thread": False}
+    if DATABASE_URL.startswith("sqlite")
+    else {},
 )
 
 
@@ -156,6 +155,7 @@ class User(UserBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     password: str
     active_session_id: Optional[str] = Field(default=None)
+    active_session_expires_at: Optional[datetime] = Field(default=None)
 
 
 class UserRead(UserBase):
@@ -239,6 +239,9 @@ class MotherRegistrationCreate(SQLModel):
     dob: date
     village: str = ""
     due_date: Optional[date] = None
+    father_name: str = ""
+    father_phone: Optional[str] = None
+    father_occupation: str = ""
 
     @field_validator("name")
     @classmethod
@@ -267,6 +270,18 @@ class MotherRegistrationCreate(SQLModel):
     def check_due_date(cls, v: Optional[date]) -> Optional[date]:
         return validate_mother_due_date(v)
 
+    @field_validator("father_name", "father_occupation")
+    @classmethod
+    def clean_optional_text(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("father_phone")
+    @classmethod
+    def check_father_phone(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        return normalize_phone(v)
+
 
 # ---------- DOMAIN TABLES ----------
 class Mother(SQLModel, table=True):
@@ -275,6 +290,9 @@ class Mother(SQLModel, table=True):
     dob: Optional[date] = None
     village: str = ""
     due_date: Optional[date] = None
+    father_name: str = ""
+    father_phone: Optional[str] = None
+    father_occupation: str = ""
     owner_id: int = Field(foreign_key="user.id")
 
 
@@ -282,6 +300,9 @@ class MotherUpdate(SQLModel):
     dob: Optional[date] = None
     village: Optional[str] = None
     due_date: Optional[date] = None
+    father_name: Optional[str] = None
+    father_phone: Optional[str] = None
+    father_occupation: Optional[str] = None
 
     @field_validator("dob")
     @classmethod
@@ -295,6 +316,18 @@ class MotherUpdate(SQLModel):
     def check_due_date(cls, v: Optional[date]) -> Optional[date]:
         return validate_mother_due_date(v)
 
+    @field_validator("father_name", "father_occupation")
+    @classmethod
+    def clean_optional_text(cls, v: Optional[str]) -> Optional[str]:
+        return v.strip() if v is not None else None
+
+    @field_validator("father_phone")
+    @classmethod
+    def check_father_phone(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        return normalize_phone(v)
+
 
 class MotherRead(SQLModel):
     id: int
@@ -305,6 +338,10 @@ class MotherRead(SQLModel):
     dob: Optional[date] = None
     village: str = ""
     due_date: Optional[date] = None
+    father_name: str = ""
+    father_phone: Optional[str] = None
+    father_occupation: str = ""
+    is_active: bool = True
     owner_id: int
 
 
@@ -416,6 +453,40 @@ class Reminder(ReminderCreate, table=True):
 SQLModel.metadata.create_all(engine)
 
 
+def migrate_mother_parent_columns() -> None:
+    columns_to_add = {
+        "father_name": "TEXT NOT NULL DEFAULT ''",
+        "father_phone": "TEXT",
+        "father_occupation": "TEXT NOT NULL DEFAULT ''",
+    }
+    with engine.begin() as connection:
+        existing_columns = {
+            column["name"] for column in inspect(connection).get_columns("mother")
+        }
+        for column_name, column_definition in columns_to_add.items():
+            if column_name not in existing_columns:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE mother ADD COLUMN {column_name} {column_definition}"
+                )
+
+
+migrate_mother_parent_columns()
+
+
+def migrate_user_session_expiry_column() -> None:
+    with engine.begin() as connection:
+        existing_columns = {
+            column["name"] for column in inspect(connection).get_columns("user")
+        }
+        if "active_session_expires_at" not in existing_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE user ADD COLUMN active_session_expires_at DATETIME"
+            )
+
+
+migrate_user_session_expiry_column()
+
+
 def ensure_unique_person(
     session: Session,
     name: str,
@@ -467,10 +538,74 @@ def ensure_unique_person(
             )
 
 
+def bootstrap_initial_admin() -> None:
+    if not os.getenv("RENDER"):
+        return
+
+    with Session(engine) as session:
+        existing_admin = session.exec(
+            select(User).where(User.role == "admin")
+        ).first()
+        if existing_admin:
+            return
+
+        config = {
+            "MCH_BOOTSTRAP_ADMIN_NAME": os.getenv("MCH_BOOTSTRAP_ADMIN_NAME"),
+            "MCH_BOOTSTRAP_ADMIN_EMAIL": os.getenv("MCH_BOOTSTRAP_ADMIN_EMAIL"),
+            "MCH_BOOTSTRAP_ADMIN_PHONE": os.getenv("MCH_BOOTSTRAP_ADMIN_PHONE"),
+            "MCH_BOOTSTRAP_ADMIN_STAFF_ID": os.getenv(
+                "MCH_BOOTSTRAP_ADMIN_STAFF_ID"
+            ),
+            "MCH_BOOTSTRAP_ADMIN_PASSWORD": os.getenv(
+                "MCH_BOOTSTRAP_ADMIN_PASSWORD"
+            ),
+        }
+        missing = [key for key, value in config.items() if not value]
+        if missing:
+            raise RuntimeError(
+                "Set these environment variables to create the first admin: "
+                + ", ".join(missing)
+            )
+
+        name = validate_two_full_names(config["MCH_BOOTSTRAP_ADMIN_NAME"])
+        email = validate_staff_email(config["MCH_BOOTSTRAP_ADMIN_EMAIL"])
+        phone = normalize_phone(config["MCH_BOOTSTRAP_ADMIN_PHONE"])
+        staff_id = config["MCH_BOOTSTRAP_ADMIN_STAFF_ID"].strip()
+        password = config["MCH_BOOTSTRAP_ADMIN_PASSWORD"]
+        if not 12 <= len(password) <= 64:
+            raise RuntimeError(
+                "The initial admin password must be between 12 and 64 characters."
+            )
+
+        ensure_unique_person(
+            session=session,
+            name=name,
+            phone=phone,
+            email=email,
+            staff_id=staff_id,
+        )
+        session.add(
+            User(
+                name=name,
+                email=email,
+                phone=phone,
+                role="admin",
+                staff_id=staff_id,
+                facility="Main Clinic",
+                responsibilities="Manages health worker accounts.",
+                password=hash_password(password),
+            )
+        )
+        session.commit()
+
+
+bootstrap_initial_admin()
+
+
 tags_metadata = [
     {
         "name": "Authentication",
-        "description": "Login by full name (username) and password, logout, and current user profile.",
+        "description": "Login by full name, email, or staff ID and password; logout; and current user profile.",
     },
     {
         "name": "Admin",
@@ -514,7 +649,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv("MCH_CORS_ORIGINS", "*").split(",")
+        if origin.strip()
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -612,6 +751,10 @@ def build_mother_read(session: Session, mother: Mother) -> MotherRead:
         dob=mother.dob,
         village=mother.village,
         due_date=mother.due_date,
+        father_name=mother.father_name,
+        father_phone=mother.father_phone,
+        father_occupation=mother.father_occupation,
+        is_active=user.is_active if user else False,
         owner_id=mother.owner_id,
     )
 
@@ -634,14 +777,19 @@ def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: SessionDep,
 ):
-    name_input = " ".join(form_data.username.strip().split())
+    identifier = form_data.username.strip()
+    name_input = " ".join(identifier.split())
     user = session.exec(
-        select(User).where(func.lower(User.name) == name_input.lower())
+        select(User).where(
+            (func.lower(User.name) == name_input.lower())
+            | (func.lower(User.email) == identifier.lower())
+            | (func.lower(User.staff_id) == identifier.lower())
+        )
     ).first()
     if user is None or not verify_password(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid full name (username) or password",
+            detail="Invalid full name, email, staff ID, or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
@@ -649,19 +797,37 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact Admin.",
         )
-    if user.role == "health_worker" and user.active_session_id is not None:
+    now = datetime.now(timezone.utc)
+    active_session_expires_at = user.active_session_expires_at
+    if (
+        active_session_expires_at is not None
+        and active_session_expires_at.tzinfo is None
+    ):
+        active_session_expires_at = active_session_expires_at.replace(
+            tzinfo=timezone.utc
+        )
+    if (
+        user.role == "health_worker"
+        and user.active_session_id is not None
+        and active_session_expires_at is not None
+        and active_session_expires_at > now
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This health worker account is already logged in. Log out first.",
         )
 
     session_id = str(uuid.uuid4())
+    expires_at = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     user.active_session_id = session_id
+    user.active_session_expires_at = expires_at
     session.add(user)
     session.commit()
 
     return Token(
-        access_token=create_access_token(user.id, user.role, session_id),
+        access_token=create_access_token(
+            user.id, user.role, session_id, expires_at=expires_at
+        ),
         role=user.role,
         user_id=user.id,
         name=user.name,
@@ -671,6 +837,7 @@ def login(
 @app.post("/logout", tags=["Authentication"])
 def logout(current_user: CurrentUserDep, session: SessionDep):
     current_user.active_session_id = None
+    current_user.active_session_expires_at = None
     session.add(current_user)
     session.commit()
     return {"message": f"{current_user.name} logged out successfully"}
@@ -749,6 +916,9 @@ def update_user_by_admin(
         exclude_user_id=user.id,
     )
     apply_partial_update(user, data)
+    if data.is_active is False:
+        user.active_session_id = None
+        user.active_session_expires_at = None
     session.add(user)
     session.commit()
     session.refresh(user)
@@ -762,6 +932,30 @@ def delete_user_by_admin(user_id: int, admin: AdminDep, session: SessionDep):
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == admin.id:
         raise HTTPException(status_code=400, detail="Admin cannot delete own account")
+    if user.role != "health_worker":
+        raise HTTPException(
+            status_code=400,
+            detail="Only health-worker accounts can be permanently deleted.",
+        )
+
+    owned_records = (
+        select(Mother.id).where(Mother.owner_id == user.id),
+        select(Child.id).where(Child.owner_id == user.id),
+        select(Visit.id).where(
+            (Visit.owner_id == user.id) | (Visit.health_worker_id == user.id)
+        ),
+        select(Vaccination.id).where(Vaccination.owner_id == user.id),
+        select(Appointment.id).where(Appointment.owner_id == user.id),
+        select(Reminder.id).where(Reminder.owner_id == user.id),
+    )
+    if any(session.exec(statement).first() is not None for statement in owned_records):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This health worker has clinical records. Deactivate the account "
+                "to preserve its history instead."
+            ),
+        )
     session.delete(user)
     session.commit()
 
@@ -844,6 +1038,9 @@ def register_mother_and_account(
         dob=data.dob,
         village=data.village,
         due_date=data.due_date,
+        father_name=data.father_name,
+        father_phone=data.father_phone,
+        father_occupation=data.father_occupation,
         owner_id=worker.id,
     )
     session.add(mother_profile)
@@ -866,6 +1063,9 @@ def list_mothers(current_user: CurrentUserDep, session: SessionDep):
     if current_user.role == "health_worker":
         mothers = session.exec(select(Mother)).all()
         return [build_mother_read(session, m) for m in mothers]
+    if current_user.role == "admin":
+        mothers = session.exec(select(Mother)).all()
+        return [build_mother_read(session, m) for m in mothers]
     raise HTTPException(status_code=403, detail="Not authorized to view mother records")
 
 
@@ -874,14 +1074,14 @@ def get_mother(mother_id: int, current_user: CurrentUserDep, session: SessionDep
     mother = session.get(Mother, mother_id)
     if not mother:
         raise HTTPException(status_code=404, detail="Mother not found")
-    if current_user.role == "mother" and mother.user_id != current_user.id:
-        raise HTTPException(
-            status_code=403, detail="Cannot view another mother's record"
-        )
-    if current_user.role == "admin":
-        raise HTTPException(
-            status_code=403, detail="Admin cannot view clinical records"
-        )
+    if current_user.role == "mother":
+        if mother.user_id != current_user.id:
+            raise HTTPException(
+                status_code=403, detail="Cannot view another mother's record"
+            )
+        return build_mother_read(session, mother)
+    if current_user.role not in ("admin", "health_worker"):
+        raise HTTPException(status_code=403, detail="Not authorized")
     return build_mother_read(session, mother)
 
 
@@ -942,6 +1142,8 @@ def list_children(current_user: CurrentUserDep, session: SessionDep):
         return session.exec(select(Child).where(Child.mother_id == mother.id)).all()
     if current_user.role == "health_worker":
         return session.exec(select(Child)).all()
+    if current_user.role == "admin":
+        return session.exec(select(Child)).all()
     raise HTTPException(status_code=403, detail="Not authorized")
 
 
@@ -958,6 +1160,8 @@ def get_child(child_id: int, current_user: CurrentUserDep, session: SessionDep):
             )
         return child
     if current_user.role == "health_worker":
+        return child
+    if current_user.role == "admin":
         return child
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1011,7 +1215,7 @@ def list_visits_and_growth(current_user: CurrentUserDep, session: SessionDep):
     if current_user.role == "mother":
         mother = get_mother_profile_for_user(session, current_user.id)
         return session.exec(select(Visit).where(Visit.mother_id == mother.id)).all()
-    if current_user.role == "health_worker":
+    if current_user.role in ("admin", "health_worker"):
         return session.exec(select(Visit)).all()
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1027,6 +1231,8 @@ def get_visit(visit_id: int, current_user: CurrentUserDep, session: SessionDep):
             raise HTTPException(status_code=403, detail="Not authorized")
         return visit
     if current_user.role == "health_worker":
+        return visit
+    if current_user.role == "admin":
         return visit
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1089,6 +1295,8 @@ def view_vaccine_schedule(current_user: CurrentUserDep, session: SessionDep):
         ).all()
     if current_user.role == "health_worker":
         return session.exec(select(Vaccination)).all()
+    if current_user.role == "admin":
+        return session.exec(select(Vaccination)).all()
     raise HTTPException(status_code=403, detail="Not authorized")
 
 
@@ -1110,6 +1318,8 @@ def get_vaccination(
             raise HTTPException(status_code=403, detail="Not authorized")
         return vaccination
     if current_user.role == "health_worker":
+        return vaccination
+    if current_user.role == "admin":
         return vaccination
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1192,7 +1402,7 @@ def view_appointments(current_user: CurrentUserDep, session: SessionDep):
         return session.exec(
             select(Appointment).where(Appointment.mother_id == mother.id)
         ).all()
-    if current_user.role == "health_worker":
+    if current_user.role in ("admin", "health_worker"):
         return session.exec(select(Appointment)).all()
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1213,7 +1423,7 @@ def get_appointment(
         if appt.mother_id != mother.id:
             raise HTTPException(status_code=403, detail="Not authorized")
         return appt
-    if current_user.role == "health_worker":
+    if current_user.role in ("admin", "health_worker"):
         return appt
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1269,7 +1479,7 @@ def view_sms_reminders(current_user: CurrentUserDep, session: SessionDep):
         return session.exec(
             select(Reminder).where(Reminder.user_id == current_user.id)
         ).all()
-    if current_user.role == "health_worker":
+    if current_user.role in ("admin", "health_worker"):
         return session.exec(select(Reminder)).all()
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -1283,7 +1493,7 @@ def get_reminder(
         raise HTTPException(status_code=404, detail="Reminder not found")
     if current_user.role == "mother" and reminder.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
-    if current_user.role in ("mother", "health_worker"):
+    if current_user.role in ("mother", "health_worker", "admin"):
         return reminder
     raise HTTPException(status_code=403, detail="Not authorized")
 

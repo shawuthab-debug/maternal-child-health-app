@@ -16,9 +16,10 @@ Future<void> logout(BuildContext c) async {
   }
   ApiService.clearToken();
   Store.current = null;
+  if (!c.mounted) return;
   Navigator.pushAndRemoveUntil(
     c,
-    MaterialPageRoute(builder: (_) => const LoginScreen()),
+    MaterialPageRoute(builder: (_) => LoginScreen(apiService: ApiService())),
     (route) => false,
   );
   if (logoutError != null) {

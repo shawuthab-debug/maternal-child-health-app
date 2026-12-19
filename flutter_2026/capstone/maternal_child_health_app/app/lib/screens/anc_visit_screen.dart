@@ -36,7 +36,7 @@ class _AncVisitScreenState extends State<AncVisitScreen> {
     ApiService.post('/visits', {
       'mother_id': _motherId,
       'visit_date': _date!.toIso8601String().split('T').first,
-      'blood_pressure': _bp.text.trim(),
+      'bp': _bp.text.trim(),
       'weight': double.parse(_weight.text.trim()),
       'notes': _notes.text.trim(),
     }).then((_) async {
